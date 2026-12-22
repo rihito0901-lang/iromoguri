@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>いろもぐり</title>
+<meta name="claude:search" content="ブラウザで遊べる3Dの擬態かくれんぼ対戦ゲーム。ねんどの生きものの体に色を塗り、形を変えて景色に溶け込む。さがす側は水をかけて見つける。銭湯と夜の市場の2マップ、CPU対戦つき。スマホとPCに対応。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="description" content="体に色を塗って景色にもぐる、オンライン擬態かくれんぼ">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body data-screen="title">
+<canvas id="view" aria-label="ゲーム画面"></canvas>
+
+<main id="title" class="screen">
+  <h1>いろもぐり</h1><p class="lead">体を塗って、形を変えて、景色にもぐる。オンライン擬態かくれんぼ</p>
+  <div class="card">
+    <label for="name">なまえ</label><input id="name" maxlength="10" autocomplete="off" placeholder="10文字まで">
+    <div id="online"><button id="create" class="main">友だちと部屋を作る</button>
+      <div class="row"><input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="部屋コード" aria-label="部屋コード"><button id="join">入る</button></div>
+      <button id="quick">だれかと遊ぶ</button></div>
+    <button id="practice">ひとりで練習(CPU)</button>
+    <div class="row small"><button id="help">遊びかた</button><button class="mute">音: オン</button></div>
+    <p id="status" role="status"></p>
+  </div>
+</main>
+
+<main id="lobby" class="screen">
+  <div class="card wide">
+    <header><h2 id="roomname">部屋</h2><button id="invite">招待リンク</button></header>
+    <ul id="members"></ul>
+    <section id="settings"><div id="maps"></div>
+      <div class="opts" id="opts"></div></section>
+    <p id="waiting">部屋を作った人が始めるのを待っています</p>
+    <div class="row"><button class="leave">出る</button><button id="start" class="main">はじめる</button></div>
+  </div>
+</main>
+
+<div id="hud">
+  <div id="top"><button class="leave icon" aria-label="退出する">✕</button><div id="clock"><b id="time">0:00</b><span id="phase"></span></div><div id="count"></div></div>
+  <div id="cross"></div><div id="banner"></div><div id="toast" role="status"></div><div id="feed"></div>
+  <div id="meter"><span>なじみ度</span><i><b></b></i><em>0</em></div>
+  <div id="blind"><h2>めかくし中</h2><b id="blindt"></b><p>みんなが塗って隠れています。<br>はじまったら、あやしい物に水をかけよう。</p></div>
+  <div id="stick"><i></i></div>
+  <div id="shapes"></div>
+  <div id="acts"><button id="jump">ジャンプ</button><button id="turnl" aria-label="左に回す">↺</button><button id="turnr" aria-label="右に回す">↻</button><button id="lock">かたまる</button><button id="paint">ぬる</button><button id="whistle">なく<small>+30点</small></button></div>
+  <div id="seek"><div id="tank"></div><button id="shot">ばしゃ!</button><button id="jump2">ジャンプ</button></div>
+  <div id="ghost"><span id="watch"></span><button id="nextw">つぎの人</button><button id="skip">結果へ</button></div>
+  <div id="palette">
+    <div class="tools"><button id="t-brush">ふで</button><button id="t-pick">ひろう</button><button id="t-fill">全部ぬる</button><button id="undo">もどす</button><button id="done" class="main">とじる</button></div>
+    <div id="recent"></div>
+    <div class="sl"><span id="now"></span><label>色<input id="h" type="range" min="0" max="360" value="30"></label><label>濃さ<input id="s" type="range" min="0" max="100" value="60"></label><label>明るさ<input id="v" type="range" min="0" max="100" value="90"></label><label>太さ<input id="r" type="range" min="25" max="260" value="110"></label></div>
+  </div>
+  <div id="picker"></div>
+</div>
+
+<div id="result"><h2 id="rtitle"></h2><p id="rname"></p><ol id="rows"></ol><button id="rnext">ロビーへ</button></div>
+
+<dialog id="how"><h2>遊びかた</h2>
+  <h3>かくれる人</h3><p>準備時間のあいだに場所を決めます。「ひろう」で景色の色を取り、体を指でなぞって塗ります。体の外をなぞると見る角度が変わり、2本指で拡大できます。</p>
+  <p>6つの形から選んで「かたまる」と動かなくなり、足が隠れ、目も閉じます。壁のそばなら、ジャンプ中でも張りつけます。ときどき薄目をあけるので、目の位置にも注意してください。</p>
+  <p>探されている間に「なく」と30点もらえますが、声で場所がばれます。</p>
+  <h3>さがす人</h3><p>画面中央に合わせて「ばしゃ!」で水をかけます。水は6回分で、少しずつたまります。残り30秒からは、隠れた人が勝手に鳴きます。</p>
+  <h3>勝ち負け</h3><p>全員見つければさがす側の勝ち、1人でも残ればかくれる側の勝ちです。「ふえおに」では、見つかった人もさがす側になります。</p>
+  <h3>PCの操作</h3><p>WASDで移動、スペースでジャンプ、ドラッグで見回す、Fでかたまる、Eでぬる、クリックで水をかける。</p>
+  <p class="fine">オンライン対戦は端末どうしを直接つなぐため、同じ部屋の人の端末にIPアドレスが伝わります。「だれかと遊ぶ」では、名前は自動でつきます。</p>
+  <button id="howx" class="main">とじる</button></dialog>
+<dialog id="quit"><h2>部屋を出ますか?</h2><p id="quitt"></p><div class="row"><button id="qno">つづける</button><button id="qyes" class="main">出る</button></div></dialog>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body></html>

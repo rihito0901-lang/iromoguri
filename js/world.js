@@ -1,0 +1,127 @@
+// マップデータから3D空間、当たり判定、CPU用の通り道を作る
+import * as THREE from '../vendor/three.module.min.js';
+import { rng } from './textures.js';
+
+const CELL = .5;
+export class World {
+  constructor(def) {
+    this.def = def; this.group = new THREE.Group(); this.colliders = []; this.pick = []; this.ray = new THREE.Raycaster();
+    this.spawn = { hide: [], seek: [] }; this.animated = [];
+    [this.W, this.D] = def.size; this.sky = new THREE.Color(def.sky);
+    const h = new THREE.HemisphereLight(def.light.sky, def.light.ground, def.light.hemi); this.group.add(h);
+    const s = this.sun = new THREE.DirectionalLight(def.light.sun, def.light.power); s.position.set(...def.light.dir).multiplyScalar(20);
+    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0006; s.shadow.normalBias = .03;
+    const r = Math.max(this.W, this.D) * .62; Object.assign(s.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 60 });
+    this.group.add(s, s.target);
+    def.build(this.builder());
+    for (const m of this.pick) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+    this.group.updateMatrixWorld(true); this.makeNav();
+  }
+  dispose() { this.group.traverse(o => o.geometry?.dispose()); this.sun.shadow.map?.dispose(); }
+
+  // ---- マップ作者が使う道具。y は「底」の高さ、x/z は中心 ----
+  builder() {
+    const put = (geo, pat, x, y, z, o = {}) => {
+      const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+      m.castShadow = o.shadow !== false; m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
+    };
+    const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
+    const b = {
+      rand: rng(this.def.seed || 1), solid,
+      box: (x, y, z, w, h, d, pat, o = {}) => {
+        const g = new THREE.BoxGeometry(w, h, d);
+        if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * a / pat.size, uv.getY(i) * c / pat.size); } }
+        if (o.solid !== false) solid(x, y, z, w, h, d); return put(g, pat, x, y + h / 2, z, o);
+      },
+      cyl: (x, y, z, r, h, pat, o = {}) => {
+        const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || 20), uv = g.attributes.uv;
+        if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
+        if (o.solid !== false) solid(x, y, z, r * 1.8, h, r * 1.8); return put(g, pat, x, y + h / 2, z, o);
+      },
+      ball: (x, y, z, r, pat, o = {}) => { if (o.solid) solid(x, y, z, r * 1.7, r * 1.8, r * 1.7); return put(new THREE.SphereGeometry(r, 16, 12), pat, x, y + r, z, o); },
+      // 果物などの小さな玉をまとめて並べる
+      heap: (x, y, z, w, d, r, colors, pat, layers = 1) => {
+        const pts = []; for (let l = 0; l < layers; l++) for (let i = r + l * r; i <= w - r - l * r + .001; i += r * 2) for (let k = r + l * r; k <= d - r - l * r + .001; k += r * 2) pts.push([x - w / 2 + i, y + r * .8 + l * r * 1.4, z - d / 2 + k]);
+        const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 9, 7), pat.three, pts.length), t = new THREE.Matrix4(), c = new THREE.Color();
+        pts.forEach((p, i) => { m.setMatrixAt(i, t.makeTranslation(...p)); m.setColorAt(i, c.set(colors[Math.floor(b.rand() * colors.length)])); });
+        m.computeBoundingSphere(); m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
+      },
+      lamp: (x, y, z, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.set(x, y, z); this.group.add(l); },
+      spawn: (role, x, z, y = 0) => this.spawn[role].push([x, y, z]),
+      // 部屋の床と外壁をまとめて作る
+      room: (floor, wall, h, t = .4) => {
+        const { W, D } = this;
+        if (floor) b.box(0, -.4, 0, W, .4, D, floor, { solid: false, shadow: false });
+        b.box(0, 0, -D / 2 - t / 2, W + t * 2, h, t, wall); b.box(0, 0, D / 2 + t / 2, W + t * 2, h, t, wall);
+        b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall);
+      },
+    };
+    return b;
+  }
+
+  // ---- 当たり判定 ----
+  ground(x, z, r, y) {
+    let g = 0; for (const c of this.colliders) { if (c.y1 > y + .36 || c.y1 <= g) continue; const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < r * r * .7) g = c.y1; } return g;
+  }
+  push(p, r, h) {
+    for (let k = 0; k < 2; k++) for (const c of this.colliders) {
+      if (c.y1 <= p.y + .36 || c.y0 >= p.y + h) continue;
+      const nx = Math.max(c.x0, Math.min(p.x, c.x1)), nz = Math.max(c.z0, Math.min(p.z, c.z1)); let dx = p.x - nx, dz = p.z - nz; const d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
+      else { const e = [[p.x - c.x0, -1, 0], [c.x1 - p.x, 1, 0], [p.z - c.z0, 0, -1], [c.z1 - p.z, 0, 1]].sort((a, b) => a[0] - b[0])[0]; p.x += e[1] * (e[0] + r); p.z += e[2] * (e[0] + r); }
+    }
+    p.x = Math.max(-this.W / 2 + r, Math.min(this.W / 2 - r, p.x)); p.z = Math.max(-this.D / 2 + r, Math.min(this.D / 2 - r, p.z));
+  }
+  /** 箱だけを相手にした速い光線。何かに当たるまでの距離を返す */
+  cast(o, d, max) {
+    let best = max;
+    for (const c of this.colliders) {
+      let t0 = 0, t1 = best;
+      for (const [a, b, p, v] of [[c.x0, c.x1, o.x, d.x], [c.y0, c.y1, o.y, d.y], [c.z0, c.z1, o.z, d.z]]) {
+        if (Math.abs(v) < 1e-9) { if (p < a || p > b) { t1 = -1; break; } continue; }
+        let m = (a - p) / v, n = (b - p) / v; if (m > n) [m, n] = [n, m]; if (m > t0) t0 = m; if (n < t1) t1 = n; if (t0 > t1) break;
+      }
+      if (t1 >= t0 && t0 > 0 && t0 < best) best = t0;
+    }
+    if (d.y < 0) best = Math.min(best, Math.max(0, -o.y / d.y)); return best;
+  }
+  /** 見た目の面に光線を当て、その場所の塗り色を読む */
+  color(o, d, far = 60) {
+    this.ray.set(o, d); this.ray.far = far; const h = this.ray.intersectObjects(this.pick, false)[0];
+    if (!h) return { rgb: [this.sky].map(c => { const k = c.clone().convertLinearToSRGB(); return [k.r * 255, k.g * 255, k.b * 255].map(Math.round); })[0], dist: far };
+    let rgb = h.object.material.userData.pattern.sample(h.uv?.x || 0, h.uv?.y || 0);
+    if (h.instanceId != null && h.object.instanceColor) { const c = new THREE.Color(); h.object.getColorAt(h.instanceId, c); c.convertLinearToSRGB(); rgb = [c.r, c.g, c.b].map(v => Math.round(v * 255)); }
+    return { rgb, dist: h.distance, point: h.point, normal: h.face?.normal };
+  }
+  /** 水平4方向でいちばん近い壁。{nx,nz,dist} は壁から離れる向き */
+  wall(p, h, max = .9) {
+    let best = null; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const t = this.cast({ x: p.x, y: p.y + h, z: p.z }, { x, y: 0, z }, max); if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
+    }
+    for (const [x, z, t] of [[1, 0, this.W / 2 - p.x], [-1, 0, p.x + this.W / 2], [0, 1, this.D / 2 - p.z], [0, -1, p.z + this.D / 2]]) if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
+    return best;
+  }
+
+  // ---- CPUの通り道 ----
+  makeNav() {
+    const nx = this.nx = Math.floor(this.W / CELL), nz = this.nz = Math.floor(this.D / CELL), g = this.nav = new Uint8Array(nx * nz);
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const [x, z] = this.at(k * nx + i); let ok = Math.abs(x) < this.W / 2 - .35 && Math.abs(z) < this.D / 2 - .35;
+      if (ok) for (const c of this.colliders) if (c.y1 > .36 && c.y0 < 1 && x > c.x0 - .38 && x < c.x1 + .38 && z > c.z0 - .38 && z < c.z1 + .38) { ok = false; break; }
+      g[k * nx + i] = ok ? 1 : 0;
+    }
+    const s = this.spawn.seek[0] || [0, 0, 0], q = [this.cell(s[0], s[2])]; g[q[0]] = 2;
+    for (let h = 0; h < q.length; h++) for (const n of this.next(q[h])) if (g[n] === 1) { g[n] = 2; q.push(n); }
+    this.open = q;
+  }
+  at(i) { return [(i % this.nx + .5) * CELL - this.W / 2, (Math.floor(i / this.nx) + .5) * CELL - this.D / 2]; }
+  cell(x, z) { return Math.max(0, Math.min(this.nz - 1, Math.floor((z + this.D / 2) / CELL))) * this.nx + Math.max(0, Math.min(this.nx - 1, Math.floor((x + this.W / 2) / CELL))); }
+  next(i) { const x = i % this.nx, o = []; if (x > 0) o.push(i - 1); if (x < this.nx - 1) o.push(i + 1); if (i >= this.nx) o.push(i - this.nx); if (i < this.nx * (this.nz - 1)) o.push(i + this.nx); return o; }
+  nearestOpen(x, z) { let b = this.open[0], d = 1e9; for (const i of this.open) { const [a, c] = this.at(i), e = (a - x) ** 2 + (c - z) ** 2; if (e < d) { d = e; b = i; } } return b; }
+  path(x, z, tx, tz) {
+    const s = this.nearestOpen(x, z), t = this.nearestOpen(tx, tz), from = new Map([[s, -1]]), q = [s];
+    for (let h = 0; h < q.length && q[h] !== t; h++) for (const n of this.next(q[h])) if (this.nav[n] === 2 && !from.has(n)) { from.set(n, q[h]); q.push(n); }
+    const out = []; for (let c = t; c !== -1 && c != null; c = from.get(c)) out.push(this.at(c)); return out.reverse();
+  }
+}

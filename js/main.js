@@ -1,0 +1,241 @@
+// 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
+import * as THREE from '../vendor/three.module.min.js';
+import { World } from './world.js';
+import { Body, SHAPES, blend } from './body.js';
+import { MAPS, mapById } from './maps/index.js';
+import { Host, RANGE } from './host.js';
+import * as net from './net.js';
+import { sfx, unlock, setMuted, isMuted } from './audio.js';
+
+const $ = id => document.getElementById(id), B = document.body, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const V = (x, y, z) => new THREE.Vector3(x, y, z), ORANGE = 0xff8a3c;
+
+// ---- 描画 ----
+const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, .06, 120); scene.add(cam); let ratio = Math.min(devicePixelRatio || 1, 2);
+function resize() { const w = innerWidth, h = innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 60; cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
+// さがす人が持つ、ひしゃく
+const ladle = new THREE.Group(); { const m = c => new THREE.MeshLambertMaterial({ color: c }), a = new THREE.Mesh(new THREE.CylinderGeometry(.013, .016, .5, 8), m(0xb97a48)), c = new THREE.Mesh(new THREE.CylinderGeometry(.075, .065, .09, 16), m(0xffce3d)), w = new THREE.Mesh(new THREE.CylinderGeometry(.066, .066, .01, 16), m(0x6fdbe6)); a.rotation.x = 1.2; a.position.set(0, -.08, .22); w.position.y = .045; ladle.add(a, c, w); ladle.position.set(.24, -.25, -.62); ladle.visible = false; cam.add(ladle); }
+
+let world = null, bodies = new Map(), G = null; // G = いま居る部屋
+const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: 3.6 };
+function loadWorld(id) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id)); scene.add(world.group); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
+function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
+function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
+
+// 水しぶき
+const drops = [], dropGeo = new THREE.SphereGeometry(.05, 6, 5), dropMat = new THREE.MeshBasicMaterial({ color: 0x8fe6f0 });
+function splash(p, n = 16, f = 1) { for (let i = 0; i < n && drops.length < 140; i++) { const m = new THREE.Mesh(dropGeo, dropMat); m.position.copy(p); m.v = V((Math.random() - .5) * 4 * f, Math.random() * 3.4 * f, (Math.random() - .5) * 4 * f); m.life = .5 + Math.random() * .3; scene.add(m); drops.push(m); } }
+function stepDrops(dt) { for (let i = drops.length; i--;) { const m = drops[i]; m.life -= dt; m.v.y -= 11 * dt; m.position.addScaledVector(m.v, dt); m.scale.setScalar(Math.max(.1, m.life * 1.6)); if (m.life < 0) { scene.remove(m); drops.splice(i, 1); } } }
+
+// ---- 画面のお知らせ ----
+let bt, tt; function banner(s, ms = 2200) { $('banner').textContent = s; $('banner').classList.add('on'); clearTimeout(bt); bt = setTimeout(() => $('banner').classList.remove('on'), ms); }
+function toast(s, ms = 2600) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), ms); }
+function feed(s) { const p = document.createElement('p'); p.textContent = s; $('feed').append(p); while ($('feed').children.length > 4) $('feed').firstChild.remove(); setTimeout(() => p.remove(), 5000); }
+const status = s => { $('status').textContent = s || ''; }, screen = s => { B.dataset.screen = s; };
+const nameOf = id => G?.ps.find(p => p.id === id)?.name || 'だれか';
+function role(r) { if (!G) return; G.role = r; B.dataset.role = r; ladle.visible = false; if (r !== 'hide') paintMode(false); }
+
+// ---- 部屋 ----
+function enter(o) { G = { id: null, ps: [], phase: 'lobby', role: 'wait', end: 0, set: {}, ...o }; B.classList.toggle('guest', !G.host); B.dataset.phase = 'lobby'; G.heard = Date.now(); }
+function leave(msg) { const g = G; G = null; g?.host?.close(); g?.server?.close(); g?.link?.close(); clearBodies(); screen('title'); B.dataset.role = B.dataset.phase = ''; paintMode(false); document.exitPointerLock?.(); titleScene(); status(msg); history.replaceState?.(null, '', location.pathname); }
+function makeHost(o) {
+  const local = { world: () => world, body: id => bodies.get(id), send: (id, m) => id === 'me' ? onMsg(JSON.parse(JSON.stringify(m))) : G?.server?.send(id, m) };
+  const host = new Host(local, o); enter({ host, open: o.open, practice: o.practice, code: o.code }); G.send = m => host.recv('me', JSON.parse(JSON.stringify(m))); return host;
+}
+async function createRoom(code, open) {
+  const inbox = { recv: (i, m) => G?.host?.recv(i, m), leave: i => G?.host?.leave(i) }; const server = await net.serve(code, inbox, () => toast('受付が切れました。新しい人は入れません'));
+  makeHost({ open, code }); G.server = server; G.send({ t: 'join', name: $('name').value }); if (open) G.send({ t: 'set', v: { bots: 3 } }); screen('lobby'); return true;
+}
+function joinRoom(code) {
+  return new Promise(async (ok, ng) => {
+    let link, inn = false; try {
+      link = await net.join(code, m => { if (m.t === 'no') { link.close(); ok(null); return; } if (m.t === 'hi') { inn = true; enter({ link, code, id: m.id, open: code.startsWith('PUB') }); G.send = link.send; G.id = m.id; screen('lobby'); ok(true); return; } if (inn && G?.link === link) onMsg(m); }, () => { if (G?.link === link) leave('部屋との接続が切れました'); });
+      link.send({ t: 'join', name: $('name').value }); setTimeout(() => { if (!inn) { link.close(); ng(new Error('timeout')); } }, 9000);
+    } catch (e) { ng(e); }
+  });
+}
+let busy = false; async function go(label, f) { if (busy) return; busy = true; unlock(); store.set('iro.name', $('name').value); status(label); try { await f(); status(''); } catch (e) { console.warn(e); status(e.type === 'peer-unavailable' ? '部屋が見つかりません。コードを確かめてください' : e.message === 'full' ? 'いまは空いている部屋がありません' : 'つながりませんでした。電波を確かめて、もう一度試してください'); } busy = false; }
+
+function onMsg(m) {
+  if (!G) return; G.heard = Date.now();
+  if (m.t === 'hi') G.id = m.id;
+  if (m.t === 'lobby') { G.ps = m.ps; G.set = m.set; if (m.phase === 'lobby') drawLobby(); drawCount(); }
+  if (m.t === 'start') {
+    loadWorld(m.map); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.role = m.roles[id]; }
+    Object.assign(self, { sh: 0, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); $('lock').classList.remove('on'); keepAwake();
+  }
+  if (m.t === 'place') { for (const id in m.at) { const [x, y, z, yaw] = m.at[id], b = bodyOf(id); Object.assign(b.cur, { x, y, z, yaw }); Object.assign(b.to, { x, y, z, yaw }); if (id === G.id) { Object.assign(self, { x, y, z, yaw }); view.yaw = yaw; view.pitch = .25; view.dist = 3.6; } } }
+  if (m.t === 'phase') setPhase(m);
+  if (m.t === 'w') { G.end = Date.now() + m.left; for (const [id, x, y, z, yaw, pitch, sh, lk] of m.ps) if (id !== G.id && bodies.has(id)) Object.assign(bodies.get(id).to, { x, y, z, yaw, pitch, sh, lk }); }
+  if (m.t === 'op') { const b = bodies.get(m.id); if (b && m.id !== G.id) m.ops.forEach(o => b.apply(o)); }
+  if (m.t === 'undo') { const b = bodies.get(m.id); if (b) { b.snaps = []; b.undo(); } }
+  if (m.t === 'shot') { const p = V(...m.to); splash(p, 14); if (m.id !== G.id) sfx('splash', near(p)); }
+  if (m.t === 'whistle') { const b = bodies.get(m.id); if (b) { const p = V(b.cur.x, b.cur.y + .5, b.cur.z), d = p.clone().sub(cam.position), r = V(1, 0, 0).applyQuaternion(cam.quaternion); sfx('whistle', Math.max(.12, near(p)), clamp(d.normalize().dot(r), -1, 1)); if (m.id === G.id) toast('ないてしまった!'); } }
+  if (m.t === 'caught') {
+    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .6, b.cur.z), 36, 1.5); b.role = m.role; if (m.role === 'seek') b.setSeeker(true); else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
+    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = 0; role(m.role); view.pitch = m.role === 'seek' ? 0 : .3; if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
+  }
+  if (m.t === 'bye') { bodies.get(m.id)?.dispose(); bodies.delete(m.id); feed(`${m.name} が出ました`); }
+}
+const near = p => clamp(1.1 - p.distanceTo(cam.position) / 20, 0, 1);
+function setPhase(m) {
+  const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return;
+  if (m.phase === 'prep') { banner(G.role === 'hide' ? 'かくれよう!' : G.role === 'seek' ? 'あなたは さがす人' : '観戦中'); sfx('go'); if (G.role === 'hide') toast('場所を決めて「ぬる」で体に色をつけよう', 4500); }
+  if (m.phase === 'hunt') { banner('さがせ!'); sfx('go'); view.pitch = G.role === 'seek' ? 0 : view.pitch; }
+  if (m.phase === 'result') { document.exitPointerLock?.(); paintMode(false); showResult(m.res); }
+  if (m.phase === 'lobby') { clearBodies(); screen('lobby'); drawLobby(); }
+}
+function drawCount() { const h = G.ps.filter(p => p.role === 'hide').length, s = G.ps.filter(p => p.role === 'seek').length; $('count').textContent = `かくれ ${h} / さがす ${s}`; }
+
+// ---- ロビー ----
+const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[90, '90秒'], [150, '2分半'], [240, '4分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
+$('maps').append(...MAPS.map(m => { const b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'), s = document.createElement('small'); m.swatch.forEach(c => { const e = document.createElement('span'); e.style.background = c; i.append(e); }); n.textContent = m.name; s.textContent = m.note; b.append(i, n, s); b.dataset.id = m.id; b.onclick = () => { sfx('tap'); G.send({ t: 'set', v: { map: m.id } }); }; return b; }));
+$('opts').append(...OPTS.map(([k, t, L]) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = t; s.id = 'o-' + k; L.forEach(([v, n]) => s.add(new Option(n, v))); s.onchange = () => G.send({ t: 'set', v: { [k]: typeof L[0][0] === 'number' ? +s.value : s.value } }); l.append(s); return l; }));
+function drawLobby() {
+  $('roomname').textContent = G.practice ? 'ひとり練習' : G.open ? 'だれでも部屋' : `部屋 ${G.code}`; $('invite').hidden = G.practice || G.open; $('o-role').parentNode.hidden = !G.practice;
+  $('members').replaceChildren(...G.ps.filter(p => !p.bot).map(p => { const l = document.createElement('li'); l.textContent = p.name + (p.score ? ` ${p.score}点` : ''); l.className = p.id === G.id ? 'me' : ''; return l; }));
+  for (const b of $('maps').children) b.setAttribute('aria-pressed', b.dataset.id === G.set.map); for (const [k] of OPTS) $('o-' + k).value = G.set[k];
+}
+$('invite').onclick = async () => { const url = `${location.origin}${location.pathname}?r=${G.code}`; try { if (navigator.share) await navigator.share({ title: 'いろもぐり', text: `いろもぐりで遊ぼう! 部屋コード ${G.code}`, url }); else { await navigator.clipboard.writeText(url); $('invite').textContent = 'コピーしました'; setTimeout(() => $('invite').textContent = '招待リンク', 1800); } } catch {} };
+$('start').onclick = () => { unlock(); G.send({ t: 'start' }); };
+
+// ---- 結果発表 ----
+function showResult(r) {
+  if (!r) return; const mine = r.rows.find(x => x.id === G.id); $('rtitle').textContent = r.win === 'hide' ? 'かくれる側の勝ち' : 'さがす側の勝ち'; sfx(!mine || mine.first === r.win ? 'win' : 'lose'); const rows = [...r.rows].sort((a, b) => b.score - a.score);
+  $('rows').replaceChildren(...rows.map(x => { const l = document.createElement('li'); l.dataset.id = x.id; [x.name, x.first === 'seek' ? `${x.got}人みつけた` : x.safe ? 'かくれきった' : `${x.out}秒で発見`, `+${x.gain} 計${x.score}`].forEach(s => { const e = document.createElement('span'); e.textContent = s; l.append(e); }); return l; }));
+  G.tour = r.rows.filter(x => x.at); G.ti = -1; G.tt = 0; ladle.visible = false;
+  for (const b of bodies.values()) b.root.visible = false; for (const x of G.tour) { const b = bodyOf(x.id); Object.assign(b.cur, x.at, { lk: 1 }); Object.assign(b.to, b.cur); b.root.visible = true; b.setSeeker(false); b.setShape(x.at.sh); b.show = false; }
+}
+function tour(dt) {
+  if (!G.tour?.length) return; G.tt -= dt; if (G.tt <= 0) {
+    G.ti = (G.ti + 1) % G.tour.length; G.tt = 4; const x = G.tour[G.ti], a = x.at, s = SHAPES[a.sh], o = V(a.x, a.y + Math.max(.6, s.half[1]), a.z); let best = 0, by = a.yaw;
+    for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .15, y: o.y, z: o.z + Math.cos(y) * .15 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * .9; if (d > best) { best = d; by = y; } }
+    const D = clamp(best - .5, 1.6, 4.2); G.shot = { p: V(clamp(o.x + Math.sin(by) * D, -world.W / 2 + .2, world.W / 2 - .2), o.y + .5, clamp(o.z + Math.cos(by) * D, -world.D / 2 + .2, world.D / 2 - .2)), o }; $('rname').textContent = `${x.name} はどこ?`; bodies.get(x.id).show = false; for (const l of $('rows').children) l.classList.toggle('now', l.dataset.id === x.id);
+  }
+  const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); splash(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1] * 2, b.cur.z), 12, .7); }
+  cam.position.lerp(G.shot.p, G.tt > 3.95 ? 1 : .05); cam.lookAt(G.shot.o);
+}
+$('rnext').onclick = $('skip').onclick = () => G?.send({ t: 'end' });
+$('nextw').onclick = () => { const L = G.ps.filter(p => p.id !== G.id && (p.role === 'hide' || p.role === 'seek')); if (L.length) G.watch = L[(L.findIndex(p => p.id === G.watch) + 1) % L.length].id; };
+
+// ---- 操作 ----
+const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, ptr = new Map(); let painting = false, tool = 'brush', color = 0xe8b070, radius = .11, last = null, pend = [], pinch = 0;
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, cam); };
+function paintMode(v) { if (v && G?.role !== 'hide') return; if (v && !painting) { view.yaw = self.yaw + Math.PI; view.pitch = .12; view.dist = 2.6; } painting = v; last = null; B.classList.toggle('painting', v); if (!v) $('picker').style.display = 'none'; }
+function stamp(p) { const b = bodies.get(G.id), l = b.mesh.worldToLocal(p.clone()), op = [G.stroke, self.sh, ...[l.x, l.y, l.z, radius].map(v => Math.round(v * 1000)), color]; b.apply(op); pend.push(op); }
+function brush(e) {
+  const b = bodies.get(G.id); if (!b || b.t < 1) return false; aim(e); const h = ray.intersectObject(b.mesh, false)[0]; if (!h) { last = null; return false; }
+  if (last) { const n = Math.min(12, Math.floor(last.distanceTo(h.point) / (radius * .5))); for (let i = 1; i < n; i++) stamp(last.clone().lerp(h.point, i / n)); } stamp(h.point); last = h.point.clone(); return true;
+}
+function pick(e, done) { aim(e); const c = world.color(ray.ray.origin, ray.ray.direction).rgb, P = $('picker'); P.style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px;background:rgb(${c.join()})`; if (done) { P.style.display = 'none'; setColor(c[0] << 16 | c[1] << 8 | c[2], true); setTool('brush'); sfx('pick'); } }
+const cv = $('view');
+cv.addEventListener('pointerdown', e => {
+  unlock(); if (!G || B.dataset.screen !== 'play' || G.phase === 'result') return; document.activeElement?.blur?.(); try { cv.setPointerCapture(e.pointerId); } catch {} const p = { x: e.clientX, y: e.clientY, mode: 'look' }; ptr.set(e.pointerId, p);
+  if (painting) { if (ptr.size === 2) { for (const q of ptr.values()) q.mode = 'pinch'; pinch = 0; last = null; $('picker').style.display = 'none'; return; } if (tool === 'pick') { p.mode = 'pick'; pick(e); return; } bodies.get(G.id)?.snapshot(); G.stroke++; last = null; if (brush(e)) p.mode = 'brush'; else bodies.get(G.id)?.snaps.pop(); return; }
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stick.id === null && (G.role === 'hide' || G.role === 'seek')) { p.mode = 'stick'; Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; }
+  else if (e.pointerType === 'mouse' && G.role === 'seek' && G.phase === 'hunt') { if (document.pointerLockElement === cv) shoot(); else { const r = cv.requestPointerLock?.(); r?.catch?.(() => {}); } }
+});
+function look(dx, dy, k = .0052) { const s = G.role === 'seek' ? 1 : -1; view.yaw -= dx * k; view.pitch = clamp(view.pitch + dy * k * -s, G.role === 'seek' ? -1.4 : -.35, 1.35); }
+cv.addEventListener('pointermove', e => {
+  if (!G) return; if (document.pointerLockElement === cv) return look(e.movementX, e.movementY, .0026); const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (p.mode === 'stick') { const x = e.clientX - stick.ox, y = e.clientY - stick.oy, l = Math.hypot(x, y), k = Math.min(1, l / 48) / (l || 1); stick.x = x * k; stick.y = y * k; $('stick').firstChild.style.transform = `translate(${stick.x * 42}px,${stick.y * 42}px)`; }
+  if (p.mode === 'look') look(dx, dy); if (p.mode === 'brush') for (const q of e.getCoalescedEvents?.().slice(-4) || [e]) brush(q); if (p.mode === 'pick') pick(e);
+  if (p.mode === 'pinch' && ptr.size > 1) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = clamp(view.dist * pinch / d, 1.1, 6); pinch = d; look(dx / 2, dy / 2); }
+});
+const up = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.mode === 'pick' && G && painting) pick(e, e.type === 'pointerup'); if (p.mode === 'stick') { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } last = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { view.dist = clamp(view.dist * (1 + e.deltaY * .001), 1.1, 6); }, { passive: true });
+for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault()); document.addEventListener('touchmove', e => { if (B.dataset.screen === 'play' && !e.target.closest('#rows,dialog,input')) e.preventDefault(); }, { passive: false });
+addEventListener('keydown', e => { if (!G || B.dataset.screen !== 'play' || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') toggleLock(); if (e.code === 'KeyE') paintMode(!painting); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) undo(); if (/^Digit[1-6]$/.test(e.code)) shapeTo(+e.code[5] - 1); } keys.add(e.code); });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); ptr.clear(); stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; });
+
+$('shapes').append(...SHAPES.map((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => shapeTo(i); return b; }));
+function setShapeUI() { [...$('shapes').children].forEach((b, i) => b.classList.toggle('on', i === self.sh)); }
+function shapeTo(i) { if (G?.role !== 'hide' || i === self.sh) return; const lk = self.lk; if (lk) toggleLock(true); self.sh = i; setShapeUI(); sfx('shape'); if (lk) toggleLock(true); }
+const onFloor = () => self.y - world.ground(self.x, self.z, .34, self.y) < .06;
+function toggleLock(quiet) {
+  if (G?.role !== 'hide') return; if (self.lk) { self.lk = 0; self.vy = 0; } else {
+    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], 1); if (w && (w.dist < .75 || self.sh === 4)) { const k = w.dist - s.half[2] - .012; self.x -= w.nx * k; self.z -= w.nz * k; self.yaw = Math.atan2(w.nx, w.nz); } else if (!onFloor()) return toast('空中では、壁のそばでだけ固まれます'); self.lk = 1; self.vy = 0;
+  } $('lock').classList.toggle('on', !!self.lk); $('lock').textContent = self.lk ? 'うごく' : 'かたまる'; if (!quiet) sfx('lock');
+}
+function jump() { if (self.lk || !G || G.role === 'seek' && G.phase === 'prep') return; if (onFloor()) { self.vy = 5.9; sfx('jump'); } }
+function undo() { const b = bodies.get(G?.id); if (!b) return; flush(); if (b.undo()) { G.send({ t: 'undo' }); sfx('tap'); } }
+function flush() { while (pend.length && G) G.send({ t: 'op', ops: pend.splice(0, 120) }); }
+let cool = 0; function shoot() {
+  if (!G || G.role !== 'seek' || G.phase !== 'hunt' || cool > 0) return; if (G.tank < 1) { sfx('empty'); return toast('水がたまるのを待とう', 900); } cool = .4; G.tank--; G.swing = 1; sfx('splash');
+  const meshes = [...bodies].filter(([i, b]) => b.role === 'hide' && i !== G.id).map(([, b]) => b.mesh), wallD = (ndc.set(0, 0), ray.setFromCamera(ndc, cam), world.color(ray.ray.origin, ray.ray.direction, RANGE).dist); let hit = null, to = cam.position.clone().addScaledVector(ray.ray.direction, Math.min(wallD, RANGE));
+  for (const [x, y] of [[0, 0], [.02, 0], [-.02, 0], [0, .025], [0, -.025]]) { ndc.set(x, y); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(meshes, false)[0]; if (h && h.distance < RANGE && h.distance < world.color(ray.ray.origin, ray.ray.direction, RANGE).dist + .05) { hit = [...bodies].find(([, b]) => b.mesh === h.object)[0]; to = h.point; break; } }
+  G.send({ t: 'shot', to: to.toArray(), hit });
+}
+const hold = (id, f) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); unlock(); f(); });
+hold('jump', jump); hold('jump2', jump); hold('shot', shoot); $('lock').onclick = () => toggleLock(); $('paint').onclick = () => { paintMode(true); sfx('tap'); }; $('done').onclick = () => paintMode(false); $('undo').onclick = undo;
+$('turnl').onclick = () => { self.yaw += Math.PI / 12; }; $('turnr').onclick = () => { self.yaw -= Math.PI / 12; }; $('whistle').onclick = () => G.send({ t: 'whistle' });
+
+// 絵の具
+const recent = [0xe9f4f0, 0x8fd3d0, 0xfff3dc, 0xc98b56, 0xe2564a, 0xffce3d, 0x2d4f86, 0x8a84a3]; const hex = c => '#' + c.toString(16).padStart(6, '0');
+function setTool(t) { tool = t; $('t-brush').classList.toggle('on', t === 'brush'); $('t-pick').classList.toggle('on', t === 'pick'); if (t === 'pick') toast('景色をタッチして色をひろおう'); }
+function hsv(h, s, v) { const f = n => { const k = (n + h / 60) % 6; return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255); }; return f(5) << 16 | f(3) << 8 | f(1); }
+function setColor(c, sliders) {
+  color = c; $('now').style.background = hex(c); if (sliders) { const [r, g, b] = [c >> 16, c >> 8 & 255, c & 255].map(v => v / 255), M = Math.max(r, g, b), d = M - Math.min(r, g, b); const h = d ? 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) : +$('h').value; $('h').value = h; $('s').value = M ? d / M * 100 : 0; $('v').value = M * 100; keepColor(); }
+  const h = +$('h').value, s = $('s').value / 100, v = $('v').value / 100; $('h').style.setProperty('--g', 'linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)'); $('s').style.setProperty('--g', `linear-gradient(90deg,${hex(hsv(h, 0, v))},${hex(hsv(h, 1, v))})`); $('v').style.setProperty('--g', `linear-gradient(90deg,#000,${hex(hsv(h, s, 1))})`);
+}
+function keepColor() { const i = recent.indexOf(color); if (i >= 0) return; recent.unshift(color); recent.length = 8; drawRecent(); }
+function drawRecent() { $('recent').replaceChildren(...recent.map(c => { const b = document.createElement('button'); b.style.background = hex(c); b.ariaLabel = `色 ${hex(c)}`; b.onclick = () => { setColor(c, true); setTool('brush'); }; return b; })); }
+for (const i of ['h', 's', 'v']) { $(i).oninput = () => setColor(hsv(+$('h').value, $('s').value / 100, $('v').value / 100)); $(i).onchange = keepColor; } $('r').oninput = () => { radius = $('r').value / 1000; };
+$('t-brush').onclick = () => setTool('brush'); $('t-pick').onclick = () => setTool('pick'); $('t-fill').onclick = () => { const b = bodies.get(G.id); b.snapshot(); const op = [++G.stroke, color]; b.apply(op); pend.push(op); sfx('splash', .5); };
+drawRecent(); setColor(recent[0], true); setTool('brush');
+
+// ---- 毎フレーム ----
+function move(dt) {
+  let x = stick.x, y = stick.y; if (keys.has('KeyW') || keys.has('ArrowUp')) y--; if (keys.has('KeyS') || keys.has('ArrowDown')) y++; if (keys.has('KeyA') || keys.has('ArrowLeft')) x--; if (keys.has('KeyD') || keys.has('ArrowRight')) x++; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (keys.has('Space')) jump();
+  const S = G.role === 'seek'; if (S) { self.yaw = view.yaw; self.pitch = view.pitch; } if (self.lk || S && G.phase === 'prep') return 0; const v = S ? 4.3 : 3.7, s = Math.sin(view.yaw), c = Math.cos(view.yaw), mx = -y * s - x * c, mz = -y * c + x * s;
+  self.x += mx * v * dt; self.z += mz * v * dt; world.push(self, .34, 1); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
+  self.vy -= 17 * dt; self.y += self.vy * dt; const g = world.ground(self.x, self.z, .34, self.y - Math.min(0, self.vy * dt)); if (self.y <= g || self.vy <= 0 && self.y - g < .1) { self.y = g; self.vy = 0; } return l * v;
+}
+function orbit(t, h) {
+  const p = clamp(view.pitch, -.35, 1.35), d = V(-Math.sin(view.yaw) * Math.cos(p), Math.sin(p), -Math.cos(view.yaw) * Math.cos(p)); const up = innerWidth < innerHeight; const o = V(t.x, t.y + h, t.z), D = Math.max(.9, world.cast(o, d, view.dist + .2) - .2);
+  cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.12, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .12, world.W / 2 - .12); cam.position.z = clamp(cam.position.z, -world.D / 2 + .12, world.D / 2 - .12);
+  cam.lookAt(o); if (up) { cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .15, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
+}
+let prev = performance.now(), sent = 0, fit = 0, frame = 0, slow = 0, tickS = -1;
+function loop(now) {
+  requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world) return;
+  if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); if (ratio < 1.2) world.sun.castShadow = false; resize(); slow = .02; } }
+  if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt); gl.render(scene, cam);
+}
+function play(dt, now) {
+  cool -= dt; const active = G.role === 'hide' || G.role === 'seek', me = bodies.get(G.id); let sp = 0;
+  if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
+  for (const [id, b] of bodies) {
+    let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
+    b.setShape(b.cur.sh); b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .22 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
+    if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
+  }
+  if (G.phase === 'result') { if (cam.view?.enabled) cam.clearViewOffset(); tour(dt); } else if (G.role === 'seek') { if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(self.x, self.y + 1.15, self.z); cam.rotation.set(view.pitch, view.yaw + Math.PI, 0, 'YXZ'); G.tank = Math.min(6, G.tank + (G.phase === 'hunt' ? dt / 2.5 : 0)); G.swing = Math.max(0, (G.swing || 0) - dt * 4); ladle.visible = G.phase === 'hunt'; ladle.position.set(cam.aspect < 1 ? -.02 : .24, cam.aspect < 1 ? -.34 : -.25, -.62); ladle.rotation.x = -Math.sin(G.swing * Math.PI) * 1.1; drawTank(); }
+  else if (G.role === 'hide') { orbit(self, SHAPES[self.sh].half[1] + (painting ? 0 : .3)); if (frame % 3 === 0 && me) { fit += (blend(world, me, me.cur, cam.position, 4) - fit) * .08; $('meter').querySelector('b').style.width = fit + '%'; $('meter').querySelector('em').textContent = Math.round(fit); } }
+  else { let w = bodies.get(G.watch); if (!w || w.role === 'ghost') { const n = G.ps.find(p => p.id !== G.id && (p.role === 'seek' || p.role === 'hide')); G.watch = n?.id; w = bodies.get(G.watch); } if (w) { orbit(w.cur, .8); $('watch').textContent = `${nameOf(G.watch)} を観戦中`; } }
+  const s = Math.max(0, Math.ceil((G.end - Date.now()) / 1000)); if (s !== tickS) { tickS = s; $('time').textContent = $('blindt').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('phase').textContent = { prep: '準備', hunt: 'さがす時間', result: '結果発表' }[G.phase] || ''; $('clock').classList.toggle('hurry', s <= 10); if (s && s <= 5 && G.phase !== 'result') sfx('tick'); }
+}
+let tk = -1; function drawTank() { const n = Math.floor(G.tank); if (n === tk) return; tk = n; $('tank').innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join(''); }
+
+// タイトルの背景: 本物のマップに、半分だけ景色へもぐったモグリンを置く
+let demo = [];
+function titleScene() {
+  if (cam.view?.enabled) cam.clearViewOffset(); ladle.visible = false; loadWorld('sento'); for (const b of demo) b.dispose(); demo = [];
+  [[-6.35, -1.7, 0, .7, 0], [-5.1, 1.5, 4, .9, 1], [-4.6, -2.96, 4, 0, 0], [-6.4, 0, 1, 1.3, 1]].forEach(([x, z, sh, yaw, half], i) => { const b = new Body(); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.position.set(x, 0, z); b.root.rotation.y = yaw; b.locked = i === 2; const c = V(-1.8, 1.5, 1.2), st = { x, y: 0, z, yaw, sh }, d = V(0, 0, 0); b.half = half;
+    const dd = b.px, eye = i === 2 ? V(-4.6, 1.2, 1) : c; import('./body.js').then(({ facing }) => { for (const { p, l } of facing(st, eye, 420)) { if (half && l[0] > 0) continue; d.copy(p).sub(eye).normalize(); const q = world.color(p.clone().addScaledVector(d, .02), d).rgb; b.apply([1, sh, ...l.map(v => Math.round(v * 1000)), 90, q[0] << 16 | q[1] << 8 | q[2]]); } }); demo.push(b); });
+}
+function idle(now) { const t = now / 9000; if (B.dataset.screen === 'lobby') { for (const b of demo) b.root.visible = false; cam.position.set(Math.sin(t) * 7, 5, Math.cos(t) * 6); cam.lookAt(0, .5, 0); if (G && world.def.id !== mapById(G.set.map).id) loadWorld(G.set.map); return; } for (const b of demo) { b.root.visible = true; b.update(.016, 0); } const tall = innerWidth < innerHeight; cam.position.set((tall ? -1.6 : -1.9) + Math.sin(t) * .3, 1.6, (tall ? .6 : 1.4) + Math.cos(t) * .3); cam.lookAt(-6, tall ? -.9 : .6, tall ? -.3 : .9); }
+
+// ---- ボタン ----
+$('name').value = store.get('iro.name') || ''; if (!net.canOnline()) B.classList.add('offline');
+$('create').onclick = () => go('部屋を用意しています…', () => createRoom(net.newCode(), false)); $('practice').onclick = () => go('', async () => { makeHost({ practice: true }); G.send({ t: 'join', name: $('name').value }); screen('lobby'); });
+const joinCode = () => { const c = $('code').value.trim().toUpperCase(); if (c.length !== 5) return status('部屋コードは5文字です'); return go('部屋に入っています…', async () => { if (await joinRoom(c) === null) status('その部屋は満員です'), busy = false; }); }; $('join').onclick = joinCode; $('code').onkeydown = e => { if (e.key === 'Enter') joinCode(); };
+$('quick').onclick = () => go('遊べる部屋をさがしています…', () => net.quick(joinRoom, c => createRoom(c, true)));
+$('help').onclick = () => $('how').showModal(); $('howx').onclick = () => $('how').close(); for (const b of document.querySelectorAll('.mute')) { const d = () => b.textContent = `音: ${isMuted() ? 'オフ' : 'オン'}`; d(); b.onclick = () => { unlock(); setMuted(!isMuted()); d(); }; }
+for (const b of document.querySelectorAll('.leave')) b.onclick = () => { $('quitt').textContent = G?.host && !G.practice && G.ps.some(p => !p.bot && p.id !== G.id) ? 'あなたが部屋を作ったので、出ると全員の対戦が終わります。' : ''; $('quit').showModal(); }; $('qno').onclick = () => $('quit').close(); $('qyes').onclick = () => { $('quit').close(); leave(); };
+setInterval(() => { if (G?.link) { G.send({ t: 'hb' }); if (Date.now() - G.heard > 25000) leave('部屋との接続が切れました'); } }, 5000);
+async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} } document.addEventListener('visibilitychange', () => { if (!document.hidden && G) { keepAwake(); if (G.host && !G.practice) toast('部屋を作った人が画面を離れると、全員の対戦が止まります', 4000); } });
+const q = new URLSearchParams(location.search).get('r'); if (q && net.canOnline()) { $('code').value = q.toUpperCase().slice(0, 5); status('名前を入れて「入る」を押してください'); }
+titleScene(); requestAnimationFrame(loop);
+if (/[?&]debug/.test(location.search)) window.__iro = { get G() { return G; }, get world() { return world; }, bodies, self, view, cam, THREE, get fit() { return fit; } };

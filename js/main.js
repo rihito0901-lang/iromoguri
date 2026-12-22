@@ -110,7 +110,7 @@ function showResult(r) {
 function tour(dt) {
   if (!G.tour?.length) return; G.tt -= dt; if (G.tt <= 0) {
     G.ti = (G.ti + 1) % G.tour.length; G.tt = 4; const x = G.tour[G.ti], a = x.at, s = SHAPES[a.sh], o = V(a.x, a.y + Math.max(.6, s.half[1]), a.z); let best = 0, by = a.yaw;
-    for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .15, y: o.y, z: o.z + Math.cos(y) * .15 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * .9; if (d > best) { best = d; by = y; } }
+    for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .15, y: o.y, z: o.z + Math.cos(y) * .15 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * 2; if (d > best) { best = d; by = y; } }
     const D = clamp(best - .5, 1.6, 4.2); G.shot = { p: V(clamp(o.x + Math.sin(by) * D, -world.W / 2 + .2, world.W / 2 - .2), o.y + .5, clamp(o.z + Math.cos(by) * D, -world.D / 2 + .2, world.D / 2 - .2)), o }; $('rname').textContent = `${x.name} はどこ?`; bodies.get(x.id).show = false; for (const l of $('rows').children) l.classList.toggle('now', l.dataset.id === x.id);
   }
   const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); splash(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1] * 2, b.cur.z), 12, .7); }

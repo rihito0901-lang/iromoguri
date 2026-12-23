@@ -21,7 +21,8 @@ const ladle = new THREE.Group(); { const m = c => new THREE.MeshLambertMaterial(
 
 let world = null, bodies = new Map();
 const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: .75 };
-function loadWorld(id) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id)); scene.add(world.group); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
+function loadWorld(id) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id)); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // 影を落とすのは動かない物だけ
+  scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
 function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
 function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
 

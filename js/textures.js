@@ -87,6 +87,19 @@ const PAINT = {
   },
 };
 
+// 模様のどこが出っぱるか。[左, 上, 幅, 高さ, 低さ(0が表面、1が底)] を模様1枚に対する割合で並べる
+const cells = (n, pad, f) => Array.from({ length: n * n }, (_, i) => { const x = i % n, y = Math.floor(i / n); return f ? f(x, y) : [x / n + pad, y / n + pad, 1 / n - pad * 2, 1 / n - pad * 2]; });
+const RELIEF = {
+  tiles: o => ({ deep: .014, edge: .012, rough: .28, cells: cells(o.n || 4, .009) }),
+  cobble: () => ({ deep: .024, edge: .034, rough: .22, round: true, cells: cells(5, .012) }),
+  bricks: () => ({ deep: .02, edge: .012, rough: .5, cells: Array.from({ length: 6 }, (_, y) => [0, 1, 2].map(x => [x / 3 + (y % 2 ? 1 / 6 : 0) + .008, y / 6 + .008, 1 / 3 - .016, 1 / 6 - .016])).flat().flatMap(c => c[0] + c[2] > 1 ? [c, [c[0] - 1, ...c.slice(1)]] : [c]) }),
+  planks: o => { const n = o.n || 4, r = rng(o.seed || 5), out = []; for (let i = 0; i < n; i++) { r(); const s = r(); out.push([s - 1 + .006, i / n + .005, .988, 1 / n - .01], [s + .006, i / n + .005, .988, 1 / n - .01]); } return { deep: .012, edge: .008, rough: .35, cells: out }; },
+  crate: () => ({ deep: .034, edge: .008, rough: .08, cells: [...[0, 1, 2, 3].map(i => [0, i / 4 + .03, 1, .19, .5]), [.04, 0, .13, 1], [.83, 0, .13, 1]] }),
+  carton: () => ({ deep: .008, edge: .004, rough: 0, cells: [[0, 0, .415, 1, .5], [.585, 0, .415, 1, .5], [.42, 0, .16, 1]] }),
+  locker: () => ({ deep: .034, edge: .012, rough: .04, cells: cells(3, .016).flatMap(([x, y, w, h]) => [[x, y, w, h, .45], [x - .016 + .7 / 3, y - .016 + .42 / 3, .04, .067]]) }),
+  dots: o => ({ deep: .016, edge: .016, rough: .1, round: true, cells: cells(o.n || 4, .06) }),
+  stripes: o => o.h ? { deep: .026, edge: .024, rough: 0, cells: Array.from({ length: o.n / 2 }, (_, i) => [-.1, i * 2 / o.n, 1.2, 1 / o.n]) } : null,
+};
 const cache = new Map();
 /** 素材を作る。size = 模様1枚が覆う長さ(m)。fit:true なら面いっぱいに1枚貼る。 */
 export function pattern(kind, colors, o = {}) {
@@ -96,7 +109,7 @@ export function pattern(kind, colors, o = {}) {
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {
-    size: o.size || 1, fit: !!o.fit, three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
+    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
     sample(u, v) { u -= Math.floor(u); v -= Math.floor(v); const i = (Math.min(S - 1, Math.floor((1 - v) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4; return [px[i], px[i + 1], px[i + 2]]; },
   };
   m.three.userData.pattern = m; cache.set(key, m); return m;

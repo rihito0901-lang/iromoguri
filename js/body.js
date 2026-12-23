@@ -29,9 +29,9 @@ function partPoint(s, part, u, v) {
   const a = u * Math.PI * 2, f = v * Math.PI, r = Math.sin(f), y = -Math.cos(f), c = Math.cos(a), q = Math.sin(a), t = s.t; let p;
   if (part.id === 'head') { const n = t.hn, o = s.head, k = t.head * sq(1, 0, n) / (Math.abs(r * c) ** n + Math.abs(y) ** n + Math.abs(r * q) ** n) ** (1 / n); p = [o[0] + r * c * k, o[1] + y * k, o[2] + r * q * k]; }
   else if (part.id === 'torso') { const o = s.torso, e = t.n > 2 ? 6 : 2.2, w = (1 - Math.min(1, Math.abs(y)) ** e) ** (1 / e) * sq(c, q, t.n), W = t.bottom + (t.top - t.bottom) * (y + 1) / 2; p = [o[0] + c * w * W, o[1] + y * s.h, o[2] + q * w * t.deep]; }
-  else { // 3点を通る曲線に沿った、太さのそろった棒
+  else { // 3点を通る曲線に沿った、太さのそろった棒。q の符号で面の表が外を向く
     const L = s[part.id].map(([x, h, z]) => [x * part.side, h, z]), g = (1 - Math.cos(f)) / 2, m = 1 - g, P = i => m * m * L[0][i] + 2 * m * g * L[1][i] + g * g * L[2][i], T = unit([0, 1, 2].map(i => 2 * m * (L[1][i] - L[0][i]) + 2 * g * (L[2][i] - L[1][i]) + 1e-6));
-    const n = unit(cross(part.id === 'leg' ? [1, .02, .03] : [.05, .3, 1], T)), b = cross(T, n), rad = t[part.id] * Math.sqrt(Math.max(0, 1 - Math.abs(2 * g - 1) ** 10)); p = [0, 1, 2].map(i => P(i) + (n[i] * c + b[i] * q) * rad);
+    const n = unit(cross(part.id === 'leg' ? [1, .02, .03] : [.05, .3, 1], T)), b = cross(T, n), rad = t[part.id] * Math.sqrt(Math.max(0, 1 - Math.abs(2 * g - 1) ** 10)); p = [0, 1, 2].map(i => P(i) + (n[i] * c - b[i] * q) * rad);
   }
   p = s.lie ? [p[0], p[2], .3 * t.tall - p[1]] : p; return [p[0] * K, p[1] * K + s.dy, p[2] * K];
 }
@@ -89,7 +89,9 @@ export class Body {
     if (op.length === 2) return this.flood(op[1]);
     const [, si, X, Y, Z, R, c] = op, s = SHAPES[si]; if (!s) return; const t = texels(s), n = s.tn, x = X / 1e4, y = Y / 1e4, z = Z / 1e4, r2 = (R / 1e4) ** 2, p = this.px, A = c >> 16, B = c >> 8 & 255, C = c & 255, hit = []; let near = -1, best = 1e9;
     for (let i = 0; i < t.length; i += 3) { const a = t[i] - x; if (a * a > r2) continue; const b = t[i + 1] - y, d = t[i + 2] - z, q = a * a + b * b + d * d; if (q > r2) continue; hit.push(i); if (q < best) { best = q; near = i; } }
-    for (const i of hit) if (n[i] * n[near] + n[i + 1] * n[near + 1] + n[i + 2] * n[near + 2] > -.25) { const k = i / 3 * 4; p[k] = A; p[k + 1] = B; p[k + 2] = C; } // 裏側へは抜けない
+    for (const i of hit) if (n[i] * n[near] + n[i + 1] * n[near + 1] + n[i + 2] * n[near + 2] > -.25) { // 裏側へは抜けない。ふちは少しだけ混ぜてなめらかにする
+      const k = i / 3 * 4, m = Math.min(1, (1 - Math.sqrt(((t[i] - x) ** 2 + (t[i + 1] - y) ** 2 + (t[i + 2] - z) ** 2) / r2)) * 6 + .15); p[k] = Math.round(p[k] + (A - p[k]) * m); p[k + 1] = Math.round(p[k + 1] + (B - p[k + 1]) * m); p[k + 2] = Math.round(p[k + 2] + (C - p[k + 2]) * m);
+    }
     this.tex.needsUpdate = true;
   }
   snapshot() { this.snaps.push(this.px.slice()); if (this.snaps.length > 12) this.snaps.shift(); }

@@ -11,7 +11,7 @@ export default {
       tarp = P('flat', ['#3478c9']), red = P('flat', ['#f05d5e']), yellow = P('flat', ['#ffd166']), plain = P('flat', ['#ffffff']), barrel = P('stripes', ['#8b5a3a', '#99653f', '#7f5135'], { n: 9, size: .8 }), steel = P('stripes', ['#9fb0bd', '#b4c3ce'], { h: 1, n: 8, size: 1 }), glow = P('flat', ['#ff9d4d'], { glow: .5 }), dots = P('dots', ['#f05d5e', '#fff4d6'], { size: .8 }), sack = P('flat', ['#d8c19a']), truck = P('flat', ['#58b09c']), black = P('flat', ['#35324d']);
     const awn = [['#f05d5e', '#fff4d6'], ['#3478c9', '#fff4d6'], ['#58b09c', '#ffe9a8'], ['#ffb23e', '#fff4d6']].map(c => P('stripes', c, { n: 6, size: 1.8 }));
     const fruit = [['#ff8c2b', '#ff9f3f'], ['#d93a3f', '#e8524a', '#c22f3a'], ['#8fc447', '#a6d65b'], ['#ffd94a', '#ffe474'], ['#7b4aa0', '#8c5ab3']];
-    b.room(cobble, brick, 4.4);
+    b.room(cobble, brick, 4.4, pole, [[-10.9, -11], [-10.9, 11], [-3.6, -11], [-3.6, 11], [4.4, -11], [4.4, 11], [11.4, -11], [11.4, 11], [-14, -5], [-14, 5.4], [14, -7.6], [14, 7]]);
     // 屋台。ry 相当の向きは dir で指定(1 = 南向き, -1 = 北向き)
     const stall = (x, z, dirZ, k) => {
       const cl = k % 2 ? green : crate; b.box(x, 0, z, 3.8, .85, 1.1, cl);

@@ -11,7 +11,7 @@ export default {
       water = P('water', ['#4fb6c9', '#9be3e4'], { size: 2.4 }), herb = P('water', ['#d9b23f', '#f1d778'], { size: 2 }), red = P('flat', ['#e2564a']), yellow = P('flat', ['#ffce3d']), navy = P('flat', ['#2d4f86']), pink = P('flat', ['#f6a5a0']),
       check = P('tiles', ['#ffffff', '#e2564a', '#fff3dc'], { size: 1, checker: true }), locker = P('locker', ['#a06a43', '#f2c879', '#e98a5f', '#7fbfae', '#f7e3b5'], { size: 1.5 }), mirror = P('flat', ['#bfe3ea']), stripe = P('stripes', ['#2d4f86', '#fff3dc'], { n: 8, size: 1.2 }),
       mural = P('mural', ['#ffb37a', '#fff0c2', '#e9785a', '#b85267', '#5d4a7c', '#fff6e6'], { fit: true }), noren = P('noren', ['#2d4f86', '#fff3dc'], { fit: true }), mat = P('stripes', ['#8fae5d', '#a5c06e'], { n: 10, size: 1 });
-    b.room(tile, wall, 4.2);
+    b.room(tile, wall, 4.2, P('tiles', ['#b9857a', '#d9a08f', '#cf9484'], { size: .8 }), [[-13, -9.9], [-13, 9.9], [-4.6, -10], [-4.6, 10], [.2, -10], [.2, 10], [8.2, -10], [8.2, 10]]);
     // 脱衣所の床(東側)と仕切り
     b.box(8.5, 0, 0, 9, .06, 20, wood, { shadow: false });
     b.box(4, 0, -6.6, .4, 3, 6.8, white); b.box(4, 0, 6.6, .4, 3, 6.8, white); b.box(4, 2.5, 0, .3, .5, 6.4, dark);

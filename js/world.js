@@ -1,6 +1,7 @@
 // マップデータから3D空間、当たり判定、CPU用の通り道を作る
 import * as THREE from '../vendor/three.module.min.js';
 import { rng } from './textures.js';
+import { reliefBox, reliefCyl, waves } from './relief.js';
 
 const CELL = .5;
 export class World {
@@ -15,15 +16,23 @@ export class World {
     this.group.add(s, s.target);
     def.build(this.builder());
     for (const m of this.pick) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+    // 素材と場所(8m四方)ごとに1つにまとめる。画面の外の区画は描かれない
+    const by = new Map(); for (const { look, m, pat, cast } of this.looks) {
+      look.applyMatrix4(m.matrix); const A = look.attributes, P = A.position.array, N = A.normal.array, T = A.uv.array;
+      for (let i = 0, t = 0; i < P.length; i += 9, t += 6) { const k = `${pat.three.uuid}${cast}${Math.floor((P[i] + P[i + 3] + P[i + 6]) / 24)},${Math.floor((P[i + 2] + P[i + 5] + P[i + 8]) / 24)}`; let g = by.get(k); if (!g) by.set(k, g = { mat: pat.three, cast, p: [], n: [], t: [] }); for (let a = 0; a < 9; a++) { g.p.push(P[i + a]); g.n.push(N[i + a]); } for (let a = 0; a < 6; a++) g.t.push(T[t + a]); }
+    }
+    for (const { mat, cast, p, n, t } of by.values()) { const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', t, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; this.group.add(m); } this.looks = null;
     this.group.updateMatrixWorld(true); this.makeNav();
   }
   dispose() { this.group.traverse(o => o.geometry?.dispose()); this.sun.shadow.map?.dispose(); }
 
   // ---- マップ作者が使う道具。y は「底」の高さ、x/z は中心 ----
   builder() {
-    const put = (geo, pat, x, y, z, o = {}) => {
+    // geo は当たりや色読み用の簡単な形、look は画面に出す凹凸のある形
+    this.looks = [];
+    const put = (geo, look, pat, x, y, z, o = {}) => {
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
-      m.castShadow = o.shadow !== false; m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
+      m.visible = false; this.group.add(m); this.pick.push(m); this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
     };
     const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
     const b = {
@@ -31,14 +40,14 @@ export class World {
       box: (x, y, z, w, h, d, pat, o = {}) => {
         const g = new THREE.BoxGeometry(w, h, d);
         if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * a / pat.size, uv.getY(i) * c / pat.size); } }
-        if (o.solid !== false) solid(x, y, z, w, h, d); return put(g, pat, x, y + h / 2, z, o);
+        if (o.solid !== false) solid(x, y, z, w, h, d); return put(g, pat.kind === 'water' ? waves(w, h, d, pat) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
       },
       cyl: (x, y, z, r, h, pat, o = {}) => {
         const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || 20), uv = g.attributes.uv;
         if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
-        if (o.solid !== false) solid(x, y, z, r * 1.8, h, r * 1.8); return put(g, pat, x, y + h / 2, z, o);
+        if (o.solid !== false) solid(x, y, z, r * 1.8, h, r * 1.8); return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat), pat, x, y + h / 2, z, o);
       },
-      ball: (x, y, z, r, pat, o = {}) => { if (o.solid) solid(x, y, z, r * 1.7, r * 1.8, r * 1.7); return put(new THREE.SphereGeometry(r, 16, 12), pat, x, y + r, z, o); },
+      ball: (x, y, z, r, pat, o = {}) => { if (o.solid) solid(x, y, z, r * 1.7, r * 1.8, r * 1.7); const g = new THREE.SphereGeometry(r, 16, 12); return put(g, g.toNonIndexed(), pat, x, y + r, z, o); },
       // 果物などの小さな玉をまとめて並べる
       heap: (x, y, z, w, d, r, colors, pat, layers = 1) => {
         const pts = []; for (let l = 0; l < layers; l++) for (let i = r + l * r; i <= w - r - l * r + .001; i += r * 2) for (let k = r + l * r; k <= d - r - l * r + .001; k += r * 2) pts.push([x - w / 2 + i, y + r * .8 + l * r * 1.4, z - d / 2 + k]);
@@ -49,11 +58,14 @@ export class World {
       lamp: (x, y, z, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.set(x, y, z); this.group.add(l); },
       spawn: (role, x, z, y = 0) => this.spawn[role].push([x, y, z]),
       // 部屋の床と外壁をまとめて作る
-      room: (floor, wall, h, t = .4) => {
-        const { W, D } = this;
-        if (floor) b.box(0, -.4, 0, W, .4, D, floor, { solid: false, shadow: false });
-        b.box(0, 0, -D / 2 - t / 2, W + t * 2, h, t, wall); b.box(0, 0, D / 2 + t / 2, W + t * 2, h, t, wall);
-        b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall);
+      // trim = 壁の下の幅木と、壁ぎわの細い柱の素材
+      room: (floor, wall, h, trim, posts = []) => {
+        const { W, D } = this, t = .4;
+        if (floor) b.box(0, -.4, 0, W + .2, .4, D + .2, floor, { solid: false, shadow: false, faces: ['py'] });
+        b.box(0, 0, -D / 2 - t / 2, W, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W, h, t, wall, { faces: ['nz', 'py'] });
+        b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall, { faces: ['nx', 'py'] });
+        for (const s of [-1, 1]) { b.box(0, 0, s * (D / 2 - .015), W, .17, .03, trim); b.box(s * (W / 2 - .015), 0, 0, .03, .17, D, trim); }
+        for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);
       },
     };
     return b;

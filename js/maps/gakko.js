@@ -26,7 +26,7 @@ export default {
     for (let i = 0; i < 3; i++) b.box(-.37, .03, 4.4 + i * 1.6, .7, 1.2, 1.4, cubby);
     // 図工室(北東): 大きな机、絵の具のかん、イーゼル
     for (const [x, z] of [[4, 4.6], [4, 7.7], [8.4, 4.6], [8.4, 7.7]]) { b.table(x, z, 2.6, 1.1, .8, top, trim); for (let i = 0; i < 4; i++) b.cyl(x - .95 + i * .33, .8, z - .25 + (i % 2) * .4, .09, .17, paint[(i + Math.round(x)) % 5]); b.box(x + .7, .8, z, .6, .02, .44, white); for (const s of [-1, 1]) for (const k of [-1, 1]) b.cyl(x + k * .7, 0, z + s * .95, .17, .45, k > 0 ? seat2 : cream); }
-    for (let i = 0; i < 4; i++) { const x = 11 + (i % 2) * 1.5, z = 3.7 + Math.floor(i / 2) * 3.4; b.box(x, .6, z, .95, 1.1, .05, [dots, paint[1], paint[2], rug][i]); for (const s of [-1, 1]) b.box(x + s * .36, 0, z + .06, .05, 1.8, .05, trim); b.box(x, .54, z, 1, .05, .16, trim); }
+    for (let i = 0; i < 4; i++) { const x = 11 + (i % 2) * 1.5, z = 3.7 + Math.floor(i / 2) * 3.4; b.box(x, .6, z + .022, .95, 1.1, .05, [dots, paint[1], paint[2], rug][i]); for (const s of [-1, 1]) b.box(x + s * .36, 0, z + .06, .05, 1.8, .05, trim); b.box(x, .54, z, 1, .05, .16, trim); }
     for (let i = 0; i < 5; i++) b.cyl(1 + i * .5, 0, 9.55, .2, .36 + (i % 3) * .14, paint[i]); b.box(8, 0, 9.725, 5, .9, .55, cubby); for (let i = 0; i < 6; i++) b.cyl(6 + i * .75, .9, 9.7, .11, .25, paint[(i * 2) % 5]);
     // 図書室(南西): 本棚の通路と、読書机
     const rack = (x, z, w, k) => { for (let i = 0; i < 4; i++) { b.box(x, .06 + i * .5, z, w, .42, .42, books[(i + k) % 3]); b.box(x, .48 + i * .5, z, w + .08, .08, .5, shelf); } b.box(x, 0, z, w + .08, .06, .5, shelf); for (const s of [-1, 1]) b.box(x + s * (w / 2 + .06), 0, z, .08, 2.12, .52, shelf); };
@@ -35,7 +35,7 @@ export default {
     b.cyl(-1, .03, -3.2, .3, .5, shelf, { top: .12 }); b.ball(-1, .5, -3.2, .34, P('cobble', ['#3f86b8', '#5a9e6a', '#4a92c4', '#4488bb'], { size: 1.1 }));
     // 用具置き場(南東): マット、とび箱、玉かご、三角の目印
     for (let i = 0; i < 5; i++) { b.box(3, .03 + i * .17, -8.7, 2.8, .12, 1.7, mat); b.box(3, .15 + i * .17, -8.7, 2.76, .05, 1.66, matEdge); }
-    for (const [x, z, n] of [[7, -8.6, 4], [7, -4.4, 2]]) { for (let i = 0; i < n; i++) b.box(x, .03 + i * .27, z, 1.5 - i * .1, .25, .9 - i * .08, vault); b.box(x, .03 + n * .27, z, 1.5 - n * .1, .14, .9 - n * .08, cream); }
+    for (const [x, z, n] of [[7, -8.6, 4], [7, -4.4, 2]]) { for (let i = 0; i < n; i++) b.box(x, .03 + i * .27, z, 1.5 - i * .1, .27, .9 - i * .08, vault); b.box(x, .03 + n * .27, z, 1.5 - n * .1, .14, .9 - n * .08, cream); }
     for (let i = 0; i < 6; i++) b.cyl(9.4 + i * .55, .03, -9.4 + (i % 2) * .35, .17, .48, cone, { top: .03 });
     b.box(12.6, .03, -4.3, 1.5, .8, 1.5, net); b.heap(12.6, .8, -4.3, 1.4, 1.4, .17, ['#d9654f', '#f7f5ec', '#4a86b8', '#f2cf73'], white, 2); for (const [x, z, m] of [[10.5, -5.4, 1], [4.4, -5, 0], [1.4, -5.8, 3]]) b.ball(x, .03, z, .2, paint[m]);
     for (let i = 0; i < 3; i++) b.box(13.55, .03, -9.4 + i * 1.4, .9, 1.7, 1.2, cubby);

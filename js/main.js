@@ -165,7 +165,12 @@ const me_r = () => G?.role === 'seek' ? .3 : .038, me_s = () => G?.role === 'see
 const onFloor = () => self.y - world.ground(self.x, self.z, me_r(), self.y, me_s()) < .012;
 function toggleLock(quiet) {
   if (G?.role !== 'hide') return; if (self.lk) { self.lk = 0; self.vy = 0; } else {
-    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], .3); if (w) { const k = w.dist - s.half[2] - .002; self.x -= w.nx * k; self.z -= w.nz * k; self.yaw = Math.atan2(w.nx, w.nz); } else if (!onFloor()) return toast('空中では、壁のそばでだけ固まれます'); self.lk = 1; self.vy = 0;
+    const floor = onFloor(); if (floor) world.settle(self, me_r(), .15, me_s());
+    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], .3), k = w ? w.dist - s.half[2] - .002 : 0, x = self.x - (w?.nx || 0) * k, z = self.z - (w?.nz || 0) * k;
+    if (!w && !floor) return toast('空中では、壁のそばでだけ固まれます');
+    // 台の上では、壁に寄ると足場がなくなる場合だけ、その場で固まる
+    if (w && !(floor && k > 0 && world.ground(x, z, .012, self.y) < self.y - .012)) { self.x = x; self.z = z; self.yaw = Math.atan2(w.nx, w.nz); }
+    self.lk = 1; self.vy = 0;
   } $('lock').classList.toggle('on', !!self.lk); $('lock').textContent = self.lk ? 'うごく' : 'かたまる'; if (!quiet) sfx('lock');
 }
 function jump() { if (self.lk || !G || G.role === 'seek' && G.phase === 'prep') return; if (onFloor()) { self.vy = 5.9; sfx('jump'); } }
@@ -204,10 +209,15 @@ function move(dt) {
   world.move(self, mx * v * dt, mz * v * dt, dt, me_r(), S ? 1 : .15, me_s()); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
   return l * v;
 }
+let panel = innerHeight;
 function orbit(t, h) {
   const up = innerWidth < innerHeight, o = V(t.x, t.y + h, t.z), { d, D } = world.boom(o, view.yaw, clamp(view.pitch, -.35, 1.35), view.dist);
   cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
-  cam.lookAt(o); if (up) { cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .15, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
+  cam.lookAt(o); if (up) {
+    if (frame % 15 === 0) panel = [painting ? 'palette' : 'shapes', 'ghost'].map(i => $(i).getBoundingClientRect()).find(r => r.height)?.top || innerHeight;
+    if (cam.view?.enabled) cam.clearViewOffset(); cam.updateMatrixWorld(); const H = innerHeight, at = y => (1 - V(t.x, y, t.z).project(cam).y) / 2 * H; // 足もとと頭の、ずらす前の画面での高さ
+    const need = at(t.y) + 14 - panel, room = at(t.y + (h - .03) * 2) - 72; cam.setViewOffset(innerWidth, H, 0, clamp(need, H * .15, Math.max(H * .15, Math.min(room, H * .34))), innerWidth, H);
+  } else if (cam.view?.enabled) cam.clearViewOffset();
 }
 let prev = performance.now(), sent = 0, frame = 0, slow = 0, tickS = -1;
 function loop(now) {
@@ -220,7 +230,8 @@ function play(dt, now) {
   if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
-    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .038, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
+    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .038, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (b.air > .02) { b.low = 0; b.at = ''; } else if (at !== b.at && (frame + b.slot) % 4 === 0) { b.at = at; b.low = clamp(world.sink(b.cur, b.cur.yaw, b.cur.sh % 6), -.02, .1); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); }
+    b.root.position.set(b.cur.x, b.cur.y - (b.sink || 0) + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
   document.body.classList.toggle('tight', G.role === 'hide' && !!me?.tight);

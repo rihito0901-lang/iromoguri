@@ -19,7 +19,7 @@ let seed = 1;
 export function reliefBox(w, h, d, pat, only) {
   const M = new Mesher(), H = [w / 2, h / 2, d / 2], R = rng(++seed * 97), rel = pat.fit ? null : pat.relief, deep = rel ? Math.min(rel.deep, Math.min(w, h, d) * .2) : 0, bev = Math.min(.018, Math.min(w, h, d) * .16);
   for (const [name, c, U, V, N] of FACES) {
-    if (only && !only.includes(name)) continue; const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.whole ? W / Math.max(1, Math.round(W / pat.size)) : pat.size, sy = pat.fit ? T : pat.whole ? T / Math.max(1, Math.round(T / pat.size)) : pat.size;
+    if (only && !only.includes(name)) continue; const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W), sy = pat.fit ? T : pat.size * T / pat.fitted(T);
     const P = (a, b, z) => [0, 1, 2].map(i => o[i] + U[i] * a + V[i] * b - N[i] * z), t = (a, b) => [a / sx, b / sy], q = rel && name !== 'ny' && W > .06 && T > .06;
     if (!q) { // 角を丸めた平らな面
       const e = only ? 0 : bev; M.poly([P(e, e, 0), P(W - e, e, 0), P(W - e, T - e, 0), P(e, T - e, 0)], [t(e, e), t(W - e, e), t(W - e, T - e), t(e, T - e)]);
@@ -30,18 +30,18 @@ export function reliefBox(w, h, d, pat, only) {
     for (let y = 0; y < T - 1e-6; y += sy) for (let x = 0; x < W - 1e-6; x += sx) for (const [cx, cy, cw, ch, low = 0] of rel.cells) {
       const a = Math.max(0, x + cx * sx), b = Math.max(0, y + (1 - cy - ch) * sy), A = Math.min(W, x + (cx + cw) * sx), B = Math.min(T, y + (1 - cy) * sy); if (A - a < .02 || B - b < .02) continue;
       const k = Math.min(rel.edge, (A - a) * .3, (B - b) * .3), top = low * deep, z = () => top + R() * rel.rough * deep, cut = rel.round ? Math.min(A - a, B - b) * .22 : 0;
-      const ring = (g, s) => { const i = a + g, I = A - g, j = b + g, J = B - g; return s ? [[i + s, j], [I - s, j], [I, j + s], [I, J - s], [I - s, J], [i + s, J], [i, J - s], [i, j + s]] : [[i, j], [I, j], [I, J], [i, J]]; };
-      const lo = ring(0, cut), z0 = z(), gx = (R() - .5) * rel.rough * deep, gy = (R() - .5) * rel.rough * deep, hi = ring(k, cut).map(([x1, y1]) => [x1, y1, Math.max(0, z0 + gx * ((x1 - a) / (A - a) - .5) + gy * ((y1 - b) / (B - b) - .5))]);
+      const E = [a < 1e-6, A > W - 1e-6, b < 1e-6, B > T - 1e-6], ring = (g, s) => { const i = E[0] ? 0 : a + g, I = E[1] ? W : A - g, j = E[2] ? 0 : b + g, J = E[3] ? T : B - g; if (E.some(Boolean)) s = 0; return s ? [[i + s, j], [I - s, j], [I, j + s], [I, J - s], [I - s, J], [i + s, J], [i, J - s], [i, j + s]] : [[i, j], [I, j], [I, J], [i, J]]; };
+      const lo = ring(0, cut), z0 = z(), gx = (R() - .5) * rel.rough * deep, gy = (R() - .5) * rel.rough * deep, hi = ring(k, cut).map(([x1, y1]) => [x1, y1, x1 < 1e-6 || x1 > W - 1e-6 || y1 < 1e-6 || y1 > T - 1e-6 ? low * deep : Math.max(0, z0 + gx * ((x1 - a) / (A - a) - .5) + gy * ((y1 - b) / (B - b) - .5))]);
       M.poly(hi.map(v => P(...v)), hi.map(v => t(v[0], v[1])));
-      for (let i = 0; i < lo.length; i++) { const j = (i + 1) % lo.length; M.poly([P(...lo[i], deep), P(...lo[j], deep), P(...hi[j]), P(...hi[i])], [t(...lo[i]), t(...lo[j]), t(hi[j][0], hi[j][1]), t(hi[i][0], hi[i][1])]); }
+      for (let i = 0; i < lo.length; i++) { const j = (i + 1) % lo.length, on = (n, v) => Math.abs(lo[i][n] - v) < 1e-6 && Math.abs(lo[j][n] - v) < 1e-6; if (on(0, 0) || on(0, W) || on(1, 0) || on(1, T)) continue; M.poly([P(...lo[i], deep), P(...lo[j], deep), P(...hi[j]), P(...hi[i])], [t(...lo[i]), t(...lo[j]), t(hi[j][0], hi[j][1]), t(hi[i][0], hi[i][1])]); }
     }
   }
   return M.geo();
 }
 /** 円柱。上下のふち、板を並べたような縦みぞをつける */
-export function reliefCyl(top, r, h, seg, pat) {
+export function reliefCyl(top, r, h, seg, pat, plain) {
   const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', n = groove ? Math.max(12, Math.round(2 * Math.PI * r / .11)) : seg, k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), vy = pat.fit ? h : pat.size, lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06);
-  const lv = h < 1.6 ? [[0, 0], [lip, 0], [lip * 1.3, dent], [h - lip * 1.3, dent], [h - lip, 0], [h, 0]] : [[0, 0], [h, 0]], at = (a, y, s) => { const R = r + (top - r) * y / h - s; return [Math.sin(a) * R, y - h / 2, Math.cos(a) * R]; };
+  const lv = h < 1.6 && !plain ? [[0, 0], [lip, 0], [lip * 1.3, dent], [h - lip * 1.3, dent], [h - lip, 0], [h, 0]] : [[0, 0], [h, 0]], at = (a, y, s) => { const R = r + (top - r) * y / h - s; return [Math.sin(a) * R, y - h / 2, Math.cos(a) * R]; };
   for (let i = 0; i < n; i++) {
     const a = i / n, b = (i + 1) / n, g = groove ? .1 / n : 0, cols = groove ? [[a, a + g, .012, 0], [a + g, b - g, 0, 0], [b - g, b, 0, .012]] : [[a, b, 0, 0]];
     for (const [u, v, s, e] of cols) for (let j = 0; j < lv.length - 1; j++) { const [y, p] = lv[j], [Y, q] = lv[j + 1]; M.poly([at(u * 2 * Math.PI, y, p + s), at(v * 2 * Math.PI, y, p + e), at(v * 2 * Math.PI, Y, q + e), at(u * 2 * Math.PI, Y, q + s)], [[u * k, y / vy], [v * k, y / vy], [v * k, Y / vy], [u * k, Y / vy]]); }

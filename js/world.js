@@ -1,6 +1,7 @@
 // マップデータから3D空間、当たり判定、CPU用の通り道を作る
 import * as THREE from '../vendor/three.module.min.js';
 import { rng } from './textures.js';
+import { props } from './props.js';
 import { reliefBox, reliefCyl, waves } from './relief.js';
 
 const CELL = .5;
@@ -33,7 +34,7 @@ export class World {
     this.looks = [];
     const put = (geo, look, pat, x, y, z, o = {}) => {
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
-      m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
+      m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } if (o.look !== false) this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
     };
     const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
     // 丸い物の当たり。rad(y) = その高さでの半径
@@ -41,8 +42,9 @@ export class World {
     const b = {
       rand: rng(this.def.seed || 1), solid,
       box: (x, y, z, w, h, d, pat, o = {}) => {
+        if (o.solid === false && o.pick !== false && !o.faces && Math.min(w, h, d) > .024) o = { ...o, solid: true }; // 体が中に隠れてしまう厚みの飾りには、当たりをつける
         const g = new THREE.BoxGeometry(w, h, d);
-        const whole = v => pat.whole ? Math.max(1, Math.round(v / pat.size)) : v / pat.size; // 木箱の模様は、面の端で切れないように整数回くり返す
+        const whole = v => pat.fitted(v) / pat.size;
         if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * whole(a), uv.getY(i) * whole(c)); } }
         if (o.solid !== false) {
           if (!o.rx) solid(x, y, z, w, h, d);
@@ -55,11 +57,11 @@ export class World {
         if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) for (let i = 0; i < 10; i++) { const u = (i - 4.5) / 5 * r, c = Math.sqrt(r * r - (Math.max(0, Math.abs(u) - r / 10)) ** 2); solid(x, y + h / 2 - c, z + u, h, c * 2, r / 5); } // 横だおしの円柱は、丸みに沿って10枚に分ける
           else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); }
-        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat), pat, x, y + h / 2, z, o);
+        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain), pat, x, y + h / 2, z, o);
       },
-      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); const g = new THREE.SphereGeometry(r, 16, 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
-        let look = g.toNonIndexed(); if (pat.kind === 'cobble') { // 葉や岩: でこぼこの多面体にする
-          const p = look.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), n = Math.sin(X * 91 / r + Y * 57 / r) * Math.sin(Z * 73 / r + Y * 39 / r), s = 1 - .05 * (1 + n); p.setXYZ(i, X * s, Y * s, Z * s); } look.computeVertexNormals(); }
+      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); const g = new THREE.SphereGeometry(r, r < .1 ? 8 : 16, r < .1 ? 6 : pat.kind === 'rock' ? 9 : 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
+        let look = g.toNonIndexed(); if (pat.kind === 'leaf' || pat.kind === 'rock') { const rock = pat.kind === 'rock', q = x * 3.7 + z * 5.3; // 葉や岩: 1つずつ違うでこぼこの形にする
+          const p = look.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), A = X / r, C = Y / r, D = Z / r, n = rock ? Math.sin(A * 3.1 + C * 2.3 + q) * .6 + Math.sin(D * 3.7 - C * 1.9 + q * 2) * .4 : Math.sin(A * 7 + C * 5 + q) * Math.sin(D * 8 - C * 4 + q) , s = 1 - (rock ? .055 : .045) * (1 + n); p.setXYZ(i, X * s, Y * s, Z * s); } look.computeVertexNormals(); }
         return put(g, look, pat, x, y + r, z, o); },
       // 果物などの小さな玉をまとめて並べる
       heap: (x, y, z, w, d, r, colors, pat, layers = 1) => {
@@ -81,13 +83,14 @@ export class World {
       room: (floor, wall, h, trim, posts = []) => {
         const { W, D } = this, t = .4;
         if (floor) b.box(0, -.4, 0, W + .2, .4, D + .2, floor, { solid: false, shadow: false, faces: ['py'] });
-        b.box(0, 0, -D / 2 - t / 2, W, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W, h, t, wall, { faces: ['nz', 'py'] });
-        b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall, { faces: ['nx', 'py'] });
+        b.box(0, 0, -D / 2 - t / 2, W + t, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W + t, h, t, wall, { faces: ['nz', 'py'] });
+        b.box(-W / 2 - t / 2, 0, 0, t, h, D + t, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D + t, wall, { faces: ['nx', 'py'] });
         for (const s of [-1, 1]) { b.box(0, -.06, s * (D / 2 - .015), W, .23, .03, trim); b.box(s * (W / 2 - .015), -.06, 0, .03, .23, D, trim); for (const k of [-1, 1]) b.box(s * (W / 2 - .03), -.06, k * (D / 2 - .03), .06, h + .06, .06, trim); }
+        if (wall.kind !== 'leaf') for (const s of [-1, 1]) { b.box(0, h, s * (D / 2 + t / 2), W + t * 2 + .1, .1, t + .1, trim); b.box(s * (W / 2 + t / 2), h, 0, t + .1, .1, D, trim); } // 壁の上のふち
         for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);
       },
     };
-    return b;
+    return Object.assign(b, props(b));
   }
 
   // ---- 当たり判定 ----

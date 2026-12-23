@@ -8,6 +8,7 @@ export function rng(seed) {
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const shade = (h, k) => `rgb(${hexRgb(h).map(v => Math.max(0, Math.min(255, Math.round(v * k)))).join()})`;
 
+const spines = o => { const r = rng(o.seed || 13), out = []; for (let x = .01; x < .97;) { const w = Math.min(.05 + r() * .06, .99 - x), t = .1 + r() * .22; out.push([x, t, w - .004, 1 - t, r() * .4, Math.floor(r() * 60)]); x += w; } return out; };
 // 模様の一覧。c は色の配列、S は canvas の一辺(px)
 const PAINT = {
   flat(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); },
@@ -79,6 +80,13 @@ const PAINT = {
     g.strokeStyle = c[5]; g.lineWidth = S * .02; g.lineCap = 'round';
     for (let i = 0; i < 3; i++) { g.beginPath(); for (let t = 0; t <= 1; t += .05) g.lineTo(S * (.16 + i * .07 + Math.sin(t * 6) * .015), S * (.45 - t * .25)); g.stroke(); }
   },
+  // 本の背表紙。c[0] = 棚の奥の暗い色
+  books(g, S, c, o) {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
+    for (const [x, y, w, h, , k] of spines(o)) { g.fillStyle = c[1 + k % (c.length - 1)]; g.fillRect(x * S, y * S, w * S, h * S); g.fillStyle = 'rgba(255,248,225,.75)'; if (k % 3) g.fillRect((x + w * .2) * S, (y + h * .2) * S, w * .6 * S, h * (k % 2 ? .1 : .22) * S); }
+  },
+  rings(g, S, c) { for (let i = 0; i < 9; i++) { g.fillStyle = c[i % 2 ? 1 : 0]; g.beginPath(); g.arc(S / 2 + i, S / 2 - i * .6, S * (.72 - i * .078), 0, 7); g.fill(); } },
+  check(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.globalAlpha = .55; g.fillStyle = c[1]; for (let i = 0; i < 4; i += 2) { g.fillRect(i * S / 4, 0, S / 4, S); g.fillRect(0, i * S / 4, S, S / 4); } g.globalAlpha = 1; },
   noren(g, S, c) {
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
     for (let i = 1; i < 4; i++) g.fillRect(i * S / 4 - 2, S * .22, 4, S);
@@ -97,6 +105,7 @@ const RELIEF = {
   crate: () => ({ deep: .034, edge: .008, rough: .08, cells: [...[0, 1, 2, 3].map(i => [0, i / 4 + .03, 1, .19, .5]), [.04, 0, .13, 1], [.83, 0, .13, 1]] }),
   carton: () => ({ deep: .008, edge: .004, rough: 0, cells: [[0, 0, .415, 1, .5], [.585, 0, .415, 1, .5], [.42, 0, .16, 1]] }),
   locker: () => ({ deep: .034, edge: .012, rough: .04, cells: cells(3, .016).flatMap(([x, y, w, h]) => [[x, y, w, h, .45], [x - .016 + .7 / 3, y - .016 + .42 / 3, .04, .067]]) }),
+  books: o => ({ deep: .06, edge: .008, rough: .05, cells: spines(o).map(s => s.slice(0, 5)) }),
   dots: o => ({ deep: .016, edge: .016, rough: .1, round: true, cells: cells(o.n || 4, .06) }),
   stripes: o => o.h ? { deep: .026, edge: .024, rough: 0, cells: Array.from({ length: o.n / 2 }, (_, i) => [-.1, i * 2 / o.n, 1.2, 1 / o.n]) } : null,
 };

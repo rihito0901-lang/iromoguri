@@ -1,5 +1,5 @@
 // 通信。部屋を作った人の端末が親になり、全員が親へ直接つなぐ(WebRTC)
-const PREFIX = 'iromoguri5-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PUBLIC = 8;
+const PREFIX = 'iromoguri6-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PUBLIC = 8;
 export const newCode = () => Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
 export const canOnline = () => typeof window.Peer === 'function' && typeof RTCPeerConnection === 'function' && !window.IROMOGURI_OFFLINE;
 

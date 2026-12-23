@@ -1,6 +1,6 @@
 // 親の端末で動く審判。役割、時間、得点、CPUを管理する
 import * as THREE from '../vendor/three.module.min.js';
-import { SHAPES, TYPES, blend, facing } from './body.js';
+import { SHAPES, TYPES, blend, facing, rattling } from './body.js';
 import { MAPS } from './maps/index.js';
 
 export const MAX = 10, RANGE = 14;
@@ -86,6 +86,8 @@ export class Host {
     const now = performance.now(), dt = Math.min(.25, (now - this.last) / 1000); this.last = now; if (this.phase === 'lobby') { if (Date.now() - (this.hb || 0) > 5000) { this.hb = Date.now(); this.all({ t: 'hb' }); } return; }
     if (this.phase !== 'result') { for (const p of this.list) if (p.bot) this.think(p, dt); this.all({ t: 'w', left: Math.max(0, this.end - Date.now()), ps: this.list.map(({ id, s }) => [id, ...[s.x, s.y, s.z, s.yaw, s.pitch].map(v => Math.round(v * 1000) / 1000), s.sh, s.lk]) }); }
     if (this.phase === 'hunt') { const L = this.end - Date.now(); if (L < 30000 && Date.now() - (this.au || 0) > 10000) { this.au = Date.now(); for (const p of this.list) if (p.role === 'hide') { this.all({ t: 'whistle', id: p.id }); this.hear(p); } } }
+    if (this.phase === 'hunt') for (const p of this.list) if (p.role === 'hide') { // 隙間の物音は、近くのCPUにも聞こえる
+      const on = !!this.io.body(p.id)?.tight && rattling(this.end - Date.now(), p.id); if (on && !p.rat) for (const b of this.list) if (b.bot && b.role === 'seek' && b.brain && Math.hypot(b.s.x - p.s.x, b.s.z - p.s.z) < 4 && Math.random() < .3) { b.brain.path = this.io.world().path(b.s.x, b.s.z, p.s.x, p.s.z); b.brain.look = 0; } p.rat = on; }
     if (Date.now() < this.end) return;
     if (this.phase === 'prep') { this.phase = 'hunt'; this.t0 = Date.now(); this.au = 0; this.end = Date.now() + this.set.hunt * 1000; this.all(this.phaseMsg()); this.check(); } else if (this.phase === 'hunt') this.finish(); else if (this.phase === 'result') this.toLobby();
   }

@@ -54,7 +54,10 @@ export class World {
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) solid(x, y + h / 2 - r, z, h, r * 2, r * 2); else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); }
         return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat), pat, x, y + h / 2, z, o);
       },
-      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); const g = new THREE.SphereGeometry(r, 16, 12); return put(g, g.toNonIndexed(), pat, x, y + r, z, o); },
+      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); const g = new THREE.SphereGeometry(r, 16, 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
+        let look = g.toNonIndexed(); if (pat.kind === 'cobble') { // 葉や岩: でこぼこの多面体にする
+          const p = look.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), n = Math.sin(X * 91 / r + Y * 57 / r) * Math.sin(Z * 73 / r + Y * 39 / r), s = 1 - .05 * (1 + n); p.setXYZ(i, X * s, Y * s, Z * s); } look.computeVertexNormals(); }
+        return put(g, look, pat, x, y + r, z, o); },
       // 果物などの小さな玉をまとめて並べる
       heap: (x, y, z, w, d, r, colors, pat, layers = 1) => {
         const pts = []; for (let l = 0; l < layers; l++) for (let i = r + l * r; i <= w - r - l * r + .001; i += r * 2) for (let k = r + l * r; k <= d - r - l * r + .001; k += r * 2) pts.push([x - w / 2 + i, y + r * .8 + l * r * 1.4, z - d / 2 + k]);
@@ -63,6 +66,7 @@ export class World {
         for (let l = 0; l < layers; l++) solid(x, y, z, w - l * r * 2, r * 1.7 + l * r * 1.4, d - l * r * 2);
         m.computeBoundingSphere(); m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
       },
+      table: (x, z, w, d, h, top, leg, y = 0) => { b.box(x, y + h - .05, z, w, .05, d, top); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(x + i * (w / 2 - .05), y, z + k * (d / 2 - .05), .05, h - .05, .05, leg); },
       lamp: (x, y, z, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.set(x, y, z); this.group.add(l); },
       spawn: (role, x, z, y = 0) => this.spawn[role].push([x, y, z]),
       // 部屋の床と外壁をまとめて作る
@@ -72,7 +76,7 @@ export class World {
         if (floor) b.box(0, -.4, 0, W + .2, .4, D + .2, floor, { solid: false, shadow: false, faces: ['py'] });
         b.box(0, 0, -D / 2 - t / 2, W, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W, h, t, wall, { faces: ['nz', 'py'] });
         b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall, { faces: ['nx', 'py'] });
-        for (const s of [-1, 1]) { b.box(0, 0, s * (D / 2 - .015), W, .17, .03, trim); b.box(s * (W / 2 - .015), 0, 0, .03, .17, D, trim); }
+        for (const s of [-1, 1]) { b.box(0, -.06, s * (D / 2 - .015), W, .23, .03, trim); b.box(s * (W / 2 - .015), -.06, 0, .03, .23, D, trim); for (const k of [-1, 1]) b.box(s * (W / 2 - .03), -.06, k * (D / 2 - .03), .06, h + .06, .06, trim); }
         for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);
       },
     };
@@ -83,7 +87,8 @@ export class World {
   ground(x, z, r, y, step = .07) {
     let g = 0; for (const c of this.colliders) {
       if (c.y0 > y + step || c.y1 <= g) continue;
-      if (c.rad) { const d = Math.hypot(x - c.cx, z - c.cz); if (c.ball) { if (d < c.R) { const t = (c.y0 + c.y1) / 2 + Math.sqrt(c.R * c.R - d * d); if (t <= y + step && t > g) g = t; } } else if (c.y1 <= y + step && d < c.rad(c.y1) + r * .7) g = c.y1; continue; }
+      if (c.rad) { const d = Math.hypot(x - c.cx, z - c.cz); if (c.ball) { if (d < c.R) { const t = (c.y0 + c.y1) / 2 + Math.sqrt(c.R * c.R - d * d); if (t <= y + step && t > g) g = t; } } else if (c.y1 <= y + step && d < c.rad(c.y1) + r * .7) g = c.y1;
+        else { const T = c.rad(c.y1), B = c.rad(c.y0); if (B > T + .01 && d >= T && d < B) { const t = c.y0 + (B - d) / (B - T) * (c.y1 - c.y0); if (t <= y + step && t > g) g = t; } } continue; } // すぼまった円柱の斜面
       if (c.y1 > y + step) continue; const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < r * r * .7) g = c.y1;
     } return g;
   }
@@ -114,6 +119,7 @@ export class World {
       const X = p.x, Z = p.z, d = dt / n; p.x += dx / n; p.z += dz / n;
       if (!this.push(p, r, h, step) || Math.hypot(p.x - X, p.z - Z) > .12 + Math.hypot(dx, dz) / n || this.ground(p.x, p.z, r, p.y, step) + h > this.roof(p, r, h) + .001) { p.x = X; p.z = Z; }
       p.vy -= 17 * d; let y = p.y + p.vy * d; if (p.vy > 0) { const t = this.roof(p, r, h) - h; if (y > t) { y = Math.max(p.y, t); p.vy = 0; } }
+      if (p.vy > 0) { const q = { x: p.x, y, z: p.z }; if (!this.push(q, r, h, step)) { y = p.y; p.vy = 0; } } // 丸い物の張り出しに頭が当たる
       const g = this.ground(p.x, p.z, r, p.y, step); if (y <= g || p.vy <= 0 && y - g < .03) { y = g; p.vy = 0; } p.y = y;
     }
   }
@@ -138,7 +144,7 @@ export class World {
   boom(o, yaw, pitch, dist) {
     const stuck = (x, y, z, e = .013) => this.colliders.some(c => x > c.x0 - e && x < c.x1 + e && y > c.y0 - e && y < c.y1 + e && z > c.z0 - e && z < c.z1 + e && (!c.rad || Math.hypot(x - c.cx, z - c.cz) < c.rad(y) + e));
     let best = null; for (let k = 0; k <= 8; k++) {
-      const p = pitch + (1.35 - pitch) * k / 8, d = new THREE.Vector3(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)), L = this.cast(o, d, dist + .03) - .03; let D = Math.max(.012, L); while (D > .03 && stuck(o.x + d.x * D, o.y + d.y * D, o.z + d.z * D)) D -= .015;
+      const p = pitch + (1.35 - pitch) * k / 8, d = new THREE.Vector3(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)), L = this.cast(o, d, dist + .03) - .03; let D = Math.max(.012, L); while (D > .012 && stuck(o.x + d.x * D, o.y + d.y * D, o.z + d.z * D)) D = Math.max(.012, D - .015);
       if (!best || D > best.D + .02) best = { d, D }; if (D >= Math.min(.2, dist * .9)) return k ? { d, D } : best;
     } return best;
   }

@@ -79,7 +79,7 @@ export class Body {
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.tex })); this.mesh.receiveShadow = true; this.mesh.userData.body = this; this.root.add(this.mesh);
     this.spot = new THREE.Mesh(spotGeo, spot); this.spot.position.y = .0015; this.root.add(this.spot);
     this.hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(.2, .25, .2, 18), hatMat), brim = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .05, 18), bandMat); top.position.y = .12; this.hat.add(top, brim); this.hat.visible = false; this.hat.scale.setScalar(.3 * K); this.root.add(this.hat);
-    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.twitch = 2; this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.reset();
+    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.reset();
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
@@ -109,12 +109,15 @@ export class Body {
 const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
     }
     // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
-    if (this.tight) this.twitch -= dt; else this.twitch = 2; if (this.twitch < -.4) this.twitch = 4 + Math.random() * 3; this.mesh.rotation.z = this.tight && this.twitch < 0 ? Math.sin(this.twitch * 60) * .07 : 0; this.spot.visible = this.air < .02;
+    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .02;
     this.mesh.position.y = mv ? Math.abs(Math.sin(this.walk)) * .02 * K : 0;
   }
   dispose() { this.geo.dispose(); this.tex.dispose(); this.mesh.material.dispose(); this.root.removeFromParent(); }
 }
 
+/** 残り時間 left(ミリ秒)から、いま震える番かを決める。id ごとに少しずらす */
+export const RATTLE = 5000;
+export const rattling = (left, id) => (left + [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 4000) % RATTLE < 450;
 /** 見る人の目 eye から見た体の点を集める。{i:絵の具番号, p:世界座標, l:体の座標} */
 export function facing(state, eye, n, rnd = Math.random) {
   const s = SHAPES[state.sh], T = texels(s), N = s.tn, c = Math.cos(state.yaw), q = Math.sin(state.yaw), out = [];

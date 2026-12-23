@@ -22,10 +22,13 @@
 | `b.box(x, y, z, 幅, 高さ, 奥行, 模様)` | 箱。`{solid: false}` で飾りになる |
 | `b.cyl(x, y, z, 半径, 高さ, 模様)` / `b.ball(x, y, z, 半径, 模様)` | 円柱と玉 |
 | `b.heap(x, y, z, 幅, 奥行, 半径, 色の配列, 白い模様, 段数)` | 果物などの山 |
+| `b.table(x, z, 幅, 奥行, 高さ, 天板, 脚)` | 下にもぐれる机 |
 | `b.lamp(x, y, z, 色, 強さ, 距離)` | 灯り |
 | `b.spawn('hide' か 'seek', x, z)` | 開始位置 |
 
 模様は `js/textures.js` の `pattern()` で作ります。目地や板のすき間は、模様に合わせて自動で立体になります(`RELIEF` と `js/relief.js`)。CPUの通り道と隠れ場所、スポイトの色は自動で決まります。
+
+マップの定義に `song: { scale: [音の高さ(Hz) ×8], beat: 1音の秒数, type: 'triangle' | 'square' | 'sine' }` を書くと、曲調を変えられます(省略可)。
 
 ## 仕組み
 

@@ -21,7 +21,7 @@ const ladle = new THREE.Group(); { const m = c => new THREE.MeshLambertMaterial(
 
 let world = null, bodies = new Map();
 const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: .75 };
-function loadWorld(id) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id)); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // 影を落とすのは動かない物だけ
+function loadWorld(id, luck) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id), luck); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // 影を落とすのは動かない物だけ
   setSong(world.def.song); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
 function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
 function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
@@ -65,7 +65,7 @@ function onMsg(m) {
   if (m.t === 'hi') G.id = m.id;
   if (m.t === 'lobby') { G.ps = m.ps; G.set = m.set; if (m.phase === 'lobby') drawLobby(); drawCount(); }
   if (m.t === 'start') {
-    loadWorld(m.map); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.zoom = false; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.setShape(id === G.id ? bodyType * 6 : 0); b.role = m.roles[id]; }
+    loadWorld(m.map, m.luck); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.zoom = false; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.setShape(id === G.id ? bodyType * 6 : 0); b.role = m.roles[id]; }
     Object.assign(self, { sh: bodyType * 6, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); $('lock').classList.remove('on'); keepAwake();
   }
   if (m.t === 'place') { for (const id in m.at) { const [x, y, z, yaw] = m.at[id], b = bodyOf(id); Object.assign(b.cur, { x, y, z, yaw }); Object.assign(b.to, { x, y, z, yaw }); if (id === G.id) { Object.assign(self, { x, y, z, yaw }); view.yaw = yaw; view.pitch = .25; view.dist = .75; } } }

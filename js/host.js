@@ -55,11 +55,11 @@ export class Host {
     order.forEach(({ p }, i) => { p.role = i < k ? 'seek' : 'hide'; if (i < k) p.seeks++; });
     this.phase = 'prep'; this.round++; this.end = Date.now() + S.prep * 1000; this.warned = false;
     const map = MAPS.find(m => m.id === S.map) || MAPS[0]; for (const p of ps) { p.ops = []; p.first = p.role; p.out = 0; p.bonus = 0; p.got = 0; p.brain = null; p.fin = null; p.s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0 }; }
-    this.pending = map.id; this.all(this.startMsg()); // 画面側がこの時点で世界を作る
+    this.pending = map.id; this.luck = Math.floor(Math.random() * 1e6); this.all(this.startMsg()); // 画面側がこの時点で世界を作る
     const w = this.io.world(); let a = 0, b = 0; for (const p of ps) { const L = p.role === 'seek' ? w.spawn.seek : w.spawn.hide, i = p.role === 'seek' ? a++ : b++, q = L[i % L.length], o = Math.floor(i / L.length) * .8; Object.assign(p.s, { x: q[0] + o, y: q[1], z: q[2], yaw: Math.atan2(-q[0], -q[2]) }); }
     this.all({ t: 'place', at: Object.fromEntries(ps.map(p => [p.id, [p.s.x, p.s.y, p.s.z, p.s.yaw]])) }); this.lobby(); this.all(this.phaseMsg());
   }
-  startMsg() { return { t: 'start', round: this.round, map: this.pending, mode: this.set.mode, roles: Object.fromEntries(this.list.map(p => [p.id, p.role])) }; }
+  startMsg() { return { t: 'start', round: this.round, map: this.pending, luck: this.luck, mode: this.set.mode, roles: Object.fromEntries(this.list.map(p => [p.id, p.role])) }; }
   phaseMsg() { return { t: 'phase', phase: this.phase, left: Math.max(0, this.end - Date.now()), res: this.res }; }
   shot(p, m) {
     if (this.phase !== 'hunt' || p.role !== 'seek' || Date.now() - (p.sh || 0) < 300 || !Array.isArray(m.to) || m.to.length !== 3 || !m.to.every(Number.isFinite)) return; p.sh = Date.now(); this.all({ t: 'shot', id: p.id, to: m.to });

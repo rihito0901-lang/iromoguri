@@ -58,18 +58,7 @@ const PAINT = {
   crate(g, S, c) {
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
     for (let i = 0; i < 4; i++) g.fillRect(0, i * S / 4 + S * .03, S, S * .19);
-    g.fillStyle = c[2] || c[0]; g.fillRect(S * .04, 0, S * .13, S); g.fillRect(S * .83, 0, S * .13, S);
-  },
-  carton(g, S, c) {
-    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1]; g.fillRect(S * .42, 0, S * .16, S);
-    g.fillStyle = c[2]; g.fillRect(S * .08, S * .68, S * .22, S * .2);
-  },
-  locker(g, S, c) {
-    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const q = S / 3; let k = 0;
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
-      g.fillStyle = c[1 + (k++ * 2 + y) % (c.length - 1)]; g.fillRect(x * q + 4, y * q + 4, q - 8, q - 8);
-      g.fillStyle = c[0]; g.fillRect(x * q + q * .7, y * q + q * .42, q * .12, q * .2);
-    }
+    g.fillStyle = c[2] || c[0]; g.fillRect(0, 0, S * .13, S); g.fillRect(S * .87, 0, S * .13, S);
   },
   // 銭湯の壁画: 夕日と段々の丘と湯気
   mural(g, S, c) {
@@ -102,9 +91,7 @@ const RELIEF = {
   cobble: () => ({ deep: .024, edge: .034, rough: .22, round: true, cells: cells(5, .012) }),
   bricks: () => ({ deep: .02, edge: .012, rough: .5, cells: Array.from({ length: 6 }, (_, y) => [0, 1, 2].map(x => [x / 3 + (y % 2 ? 1 / 6 : 0) + .008, y / 6 + .008, 1 / 3 - .016, 1 / 6 - .016])).flat().flatMap(c => c[0] + c[2] > 1 ? [c, [c[0] - 1, ...c.slice(1)]] : [c]) }),
   planks: o => { const n = o.n || 4, r = rng(o.seed || 5), out = []; for (let i = 0; i < n; i++) { r(); const s = r(); out.push([s - 1 + .006, i / n + .005, .988, 1 / n - .01], [s + .006, i / n + .005, .988, 1 / n - .01]); } return { deep: .012, edge: .008, rough: .35, cells: out }; },
-  crate: () => ({ deep: .034, edge: .008, rough: .08, cells: [...[0, 1, 2, 3].map(i => [0, i / 4 + .03, 1, .19, .5]), [.04, 0, .13, 1], [.83, 0, .13, 1]] }),
-  carton: () => ({ deep: .008, edge: .004, rough: 0, cells: [[0, 0, .415, 1, .5], [.585, 0, .415, 1, .5], [.42, 0, .16, 1]] }),
-  locker: () => ({ deep: .034, edge: .012, rough: .04, cells: cells(3, .016).flatMap(([x, y, w, h]) => [[x, y, w, h, .45], [x - .016 + .7 / 3, y - .016 + .42 / 3, .04, .067]]) }),
+  crate: () => ({ deep: .034, edge: .008, rough: .08, cells: [...[0, 1, 2, 3].map(i => [0, i / 4 + .03, 1, .19, .5]), [0, 0, .13, 1], [.87, 0, .13, 1]] }),
   books: o => ({ deep: .06, edge: .008, rough: .05, cells: spines(o).map(s => s.slice(0, 5)) }),
   dots: o => ({ deep: .016, edge: .016, rough: .1, round: true, cells: cells(o.n || 4, .06) }),
   stripes: o => o.h ? { deep: .026, edge: .024, rough: 0, cells: Array.from({ length: o.n / 2 }, (_, i) => [-.1, i * 2 / o.n, 1.2, 1 / o.n]) } : null,
@@ -118,7 +105,7 @@ export function pattern(kind, colors, o = {}) {
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {
-    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
+    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, whole: kind === 'crate', three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
     sample(u, v) { u -= Math.floor(u); v -= Math.floor(v); const i = (Math.min(S - 1, Math.floor((1 - v) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4; return [px[i], px[i + 1], px[i + 2]]; },
   };
   m.three.userData.pattern = m; cache.set(key, m); return m;

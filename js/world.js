@@ -5,8 +5,9 @@ import { reliefBox, reliefCyl, waves } from './relief.js';
 
 const CELL = .5;
 export class World {
-  constructor(def) {
-    this.def = def; this.group = new THREE.Group(); this.colliders = []; this.pick = []; this.shown = []; this.ray = new THREE.Raycaster();
+  /** luck = 毎回変わる数。開いているロッカーの場所を決める(全員の端末で同じ値) */
+  constructor(def, luck = 0) {
+    this.def = def; this.lockers = []; this.group = new THREE.Group(); this.colliders = []; this.pick = []; this.shown = []; this.ray = new THREE.Raycaster();
     this.spawn = { hide: [], seek: [] }; this.animated = [];
     [this.W, this.D] = def.size; this.sky = new THREE.Color(def.sky);
     const h = new THREE.HemisphereLight(def.light.sky, def.light.ground, def.light.hemi); this.group.add(h);
@@ -14,7 +15,7 @@ export class World {
     s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0005; s.shadow.normalBias = .012;
     const r = Math.max(this.W, this.D) * .62; Object.assign(s.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 60 });
     this.group.add(s, s.target);
-    def.build(this.builder());
+    const b = this.builder(); def.build(b); this.lockers.forEach((l, i) => this.buildLocker(b, ...l, i === luck % this.lockers.length ? luck : -1));
     for (const m of this.pick) { m.updateMatrix(); m.matrixAutoUpdate = false; }
     // 素材と場所(8m四方)ごとに1つにまとめる。画面の外の区画は描かれない
     const by = new Map(); for (const { look, m, pat, cast } of this.looks) {
@@ -32,7 +33,7 @@ export class World {
     this.looks = [];
     const put = (geo, look, pat, x, y, z, o = {}) => {
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
-      m.visible = false; this.group.add(m); this.pick.push(m); this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
+      m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
     };
     const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
     // 丸い物の当たり。rad(y) = その高さでの半径
@@ -41,7 +42,8 @@ export class World {
       rand: rng(this.def.seed || 1), solid,
       box: (x, y, z, w, h, d, pat, o = {}) => {
         const g = new THREE.BoxGeometry(w, h, d);
-        if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * a / pat.size, uv.getY(i) * c / pat.size); } }
+        const whole = v => pat.whole ? Math.max(1, Math.round(v / pat.size)) : v / pat.size; // 木箱の模様は、面の端で切れないように整数回くり返す
+        if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * whole(a), uv.getY(i) * whole(c)); } }
         if (o.solid !== false) {
           if (!o.rx) solid(x, y, z, w, h, d);
           else { const n = 12, s = Math.sin(o.rx), c = Math.cos(o.rx); for (let i = 0; i < n; i++) { const k = ((i + .5) / n - .5) * d; solid(x, y + h / 2 - k * s - h / 2, z + k * c, w, h, d / n * c + .01); } } // 傾いた板は細い段に分ける
@@ -68,6 +70,10 @@ export class World {
         m.computeBoundingSphere(); m.computeBoundingBox(); this.shown.push(m); m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
       },
       table: (x, z, w, d, h, top, leg, y = 0) => { b.box(x, y + h - .05, z, w, .05, d, top); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(x + i * (w / 2 - .05), y, z + k * (d / 2 - .05), .05, h - .05, .05, leg); },
+      // 扉のならんだロッカーや棚。dir = 正面の向き('n','s','e','w')、c = {body 外枠, core 目地, doors 扉の色の配列, knob 取っ手, size 扉1枚のおよその大きさ}
+      locker: (x, y, z, w, h, d, dir, c) => this.lockers.push([x, y, z, w, h, d, dir, c]),
+      // 段ボール箱。上から側面へテープ、正面に札
+      carton: (x, y, z, s, m, tape, label) => { b.box(x, y, z, s, s, s, m); const o = { solid: false, shadow: false }; b.box(x, y + s, z, s * .14, .004, s, tape, o); for (const k of [-1, 1]) b.box(x, y + s * .8, z + k * (s / 2 + .001), s * .14, s * .2, .004, tape, o); b.box(x - s * .26, y + s * .14, z + s / 2 + .001, s * .24, s * .2, .004, label, o); b.box(x + s / 2 + .001, y + s * .14, z + s * .26, .004, s * .2, s * .24, label, o); },
       lamp: (x, y, z, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.set(x, y, z); this.group.add(l); },
       spawn: (role, x, z, y = 0) => this.spawn[role].push([x, y, z]),
       // 部屋の床と外壁をまとめて作る
@@ -228,6 +234,31 @@ export class World {
   }
 
   // ---- CPUの通り道 ----
+  /** ロッカー1台を組み立てる。luck が0以上なら、届く高さの扉を1つ開けて中を空にする */
+  buildLocker(b, x, y, z, w, h, d, dir, c, luck) {
+    const side = dir === 'n' || dir === 's', f = dir === 's' || dir === 'e' ? 1 : -1, T = .035, base = .055, F = .02, off = { solid: false }, size = c.size || .5;
+    // u = 正面に沿った位置、v = 中心から正面へ向かう位置。どちらも中心で指定する
+    const at = (u, v) => side ? [x + u, z + v * f] : [x + v * f, z + u], put = (u, yy, v, uw, hh, vd, m, o = off) => { const [X, Z] = at(u, v); b.box(X, y + yy, Z, side ? uw : vd, hh, side ? vd : uw, m, o); };
+    const hit = (u, yy, v, uw, hh, vd) => { const [X, Z] = at(u, v); if (uw > .001 && hh > .001) b.solid(X, y + yy, Z, side ? uw : vd, hh, side ? vd : uw); };
+    const L = w - T * 2, H = h - T - base, cols = Math.max(1, Math.round(L / size)), rows = Math.max(1, Math.round(H / size)), cw = L / cols, ch = H / rows, in0 = -L / 2;
+    let col = -1, row = -1; if (luck >= 0) { const n = Math.floor(luck / 97); col = n % cols; row = Math.floor(n / cols) % Math.max(1, Math.min(rows, Math.floor((.9 - base) / ch) + 1)); }
+    put(0, h - T, 0, w, T, d, c.body); for (const s of [-1, 1]) put(s * (w - T) / 2, 0, 0, T, h - T, d, c.body);
+    // 中身のつまった所。開いた扉の所だけ、まわりを4つに分けて空洞にする
+    const back = .03, inner = d - F, mid = -F / 2, block = (u0, u1, y0, y1, v0 = 0) => { const D = inner - v0; if (u1 - u0 < .001 || y1 - y0 < .001) return; put((u0 + u1) / 2, y0, mid - v0 / 2, u1 - u0, y1 - y0, D, c.core); };
+    if (col < 0) { block(in0, -in0, 0, h - T); hit(0, 0, 0, w, h, d); }
+    else {
+      const g = .012, a = in0 + col * cw + g, e = a + cw - g * 2, lo = base + row * ch, hi = lo + ch - g;
+      block(in0, a, 0, h - T); block(e, -in0, 0, h - T); block(a, e, 0, lo); block(a, e, hi, h - T); block(a - .02, e + .02, lo - .02, hi + .02, inner - back);
+      hit((a - w / 2) / 2, 0, 0, a + w / 2, h, d); hit((e + w / 2) / 2, 0, 0, w / 2 - e, h, d); hit((a + e) / 2, 0, 0, e - a, lo, d); hit((a + e) / 2, hi, 0, e - a, h - hi, d); hit((a + e) / 2, lo, -d / 2 + back / 2, e - a, hi - lo, back);
+      const s = Math.floor(luck / 7) % 2 ? 1 : -1, u = s < 0 ? a - .006 : e + .006, W = e - a; // 手前に開いた扉
+      put(u, lo + .004, d / 2 + W / 2, F, ch - g - .008, W, c.doors[(col * 2 + row) % c.doors.length], {}); for (const q of [-1, 1]) put(u + q * F * .6, lo + ch * .42, d / 2 + W * .84, .012, ch * .2, .03, c.knob, { solid: false, pick: false });
+      this.den = { x: at((a + e) / 2, 0)[0], y: y + lo, z: at(0, 0)[1] + (side ? 0 : (a + e) / 2) };
+    }
+    for (let i = 0; i < cols; i++) for (let k = 0; k < rows; k++) if (i !== col || k !== row) {
+      const u = in0 + (i + .5) * cw, yy = base + k * ch + .006; put(u, yy, d / 2 - F / 2 - .001, cw - .012, ch - .012, F, c.doors[(i * 2 + k) % c.doors.length]);
+      put(u + cw * .32, yy + ch * .4, d / 2 + .002, .028, ch * .2, .012, c.knob, { solid: false, pick: false }); if (c.plate) put(u - cw * .08, yy + ch * .76, d / 2 - .001, cw * .4, ch * .09, .006, c.plate, { solid: false, pick: false });
+    }
+  }
   makeNav() {
     const nx = this.nx = Math.floor(this.W / CELL), nz = this.nz = Math.floor(this.D / CELL), g = this.nav = new Uint8Array(nx * nz);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {

@@ -19,7 +19,7 @@ let seed = 1;
 export function reliefBox(w, h, d, pat, only) {
   const M = new Mesher(), H = [w / 2, h / 2, d / 2], R = rng(++seed * 97), rel = pat.fit ? null : pat.relief, deep = rel ? Math.min(rel.deep, Math.min(w, h, d) * .2) : 0, bev = Math.min(.018, Math.min(w, h, d) * .16);
   for (const [name, c, U, V, N] of FACES) {
-    if (only && !only.includes(name)) continue; const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size, sy = pat.fit ? T : pat.size;
+    if (only && !only.includes(name)) continue; const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.whole ? W / Math.max(1, Math.round(W / pat.size)) : pat.size, sy = pat.fit ? T : pat.whole ? T / Math.max(1, Math.round(T / pat.size)) : pat.size;
     const P = (a, b, z) => [0, 1, 2].map(i => o[i] + U[i] * a + V[i] * b - N[i] * z), t = (a, b) => [a / sx, b / sy], q = rel && name !== 'ny' && W > .06 && T > .06;
     if (!q) { // 角を丸めた平らな面
       const e = only ? 0 : bev; M.poly([P(e, e, 0), P(W - e, e, 0), P(W - e, T - e, 0), P(e, T - e, 0)], [t(e, e), t(W - e, e), t(W - e, T - e), t(e, T - e)]);
@@ -27,7 +27,7 @@ export function reliefBox(w, h, d, pat, only) {
       continue;
     }
     M.poly([P(0, 0, deep), P(W, 0, deep), P(W, T, deep), P(0, T, deep)], [t(0, 0), t(W, 0), t(W, T), t(0, T)]);
-    for (let y = 0; y < T; y += sy) for (let x = 0; x < W; x += sx) for (const [cx, cy, cw, ch, low = 0] of rel.cells) {
+    for (let y = 0; y < T - 1e-6; y += sy) for (let x = 0; x < W - 1e-6; x += sx) for (const [cx, cy, cw, ch, low = 0] of rel.cells) {
       const a = Math.max(0, x + cx * sx), b = Math.max(0, y + (1 - cy - ch) * sy), A = Math.min(W, x + (cx + cw) * sx), B = Math.min(T, y + (1 - cy) * sy); if (A - a < .02 || B - b < .02) continue;
       const k = Math.min(rel.edge, (A - a) * .3, (B - b) * .3), top = low * deep, z = () => top + R() * rel.rough * deep, cut = rel.round ? Math.min(A - a, B - b) * .22 : 0;
       const ring = (g, s) => { const i = a + g, I = A - g, j = b + g, J = B - g; return s ? [[i + s, j], [I - s, j], [I, j + s], [I, J - s], [I - s, J], [i + s, J], [i, J - s], [i, j + s]] : [[i, j], [I, j], [I, J], [i, J]]; };

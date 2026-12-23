@@ -7,7 +7,7 @@ export default {
   light: { sky: 0xcfd2ff, ground: 0x8a6f8c, hemi: 2.2, sun: 0xffe7c4, power: 1.3, dir: [.45, 1, -.3] },
   build(b) {
     const cobble = P('cobble', ['#5b5674', '#8a84a3', '#7c7698', '#978fae'], { size: 2 }), brick = P('bricks', ['#c9a79a', '#b5574c', '#a44d47', '#c2665a'], { size: 1.6 }), plaster = P('flat', ['#e5cfa9']),
-      crate = P('crate', ['#a86f3d', '#d9a463', '#bd8148'], { size: 1 }), green = P('crate', ['#3d8171', '#58b09c', '#469583'], { size: 1 }), carton = P('carton', ['#c99b68', '#e2c08d', '#a2764a'], { size: 1 }), pole = P('planks', ['#6b4636', '#7a5240'], { size: 1 }),
+      crate = P('crate', ['#a86f3d', '#d9a463', '#bd8148'], { size: 1 }), green = P('crate', ['#3d8171', '#58b09c', '#469583'], { size: 1 }), carton = P('flat', ['#c99b68']), tape = P('flat', ['#e2c08d']), label = P('flat', ['#f3e3c4']), pole = P('planks', ['#6b4636', '#7a5240'], { size: 1 }),
       tarp = P('flat', ['#3478c9']), red = P('flat', ['#f05d5e']), yellow = P('flat', ['#ffd166']), plain = P('flat', ['#ffffff']), barrel = P('stripes', ['#8b5a3a', '#99653f', '#7f5135'], { n: 9, size: .8 }), steel = P('stripes', ['#9fb0bd', '#b4c3ce'], { h: 1, n: 8, size: 1 }), glow = P('flat', ['#ff9d4d'], { glow: .5 }), dots = P('dots', ['#f05d5e', '#fff4d6'], { size: .8 }), sack = P('flat', ['#d8c19a']), truck = P('flat', ['#58b09c']), black = P('flat', ['#35324d']);
     const awn = [['#f05d5e', '#fff4d6'], ['#3478c9', '#fff4d6'], ['#58b09c', '#ffe9a8'], ['#ffb23e', '#fff4d6']].map(c => P('stripes', c, { n: 6, size: 1.8 }));
     const fruit = [['#ff8c2b', '#ff9f3f'], ['#d93a3f', '#e8524a', '#c22f3a'], ['#8fc447', '#a6d65b'], ['#ffd94a', '#ffe474'], ['#7b4aa0', '#8c5ab3']];
@@ -26,7 +26,7 @@ export default {
     b.box(1, 0, 0, 3, .5, 3, dots); b.box(1, .5, 0, 2, .5, 2, dots); b.cyl(1, 1, 0, .5, 1.6, red); b.ball(1, 2.6, 0, .6, glow);
     // 木箱と段ボールの山
     for (const [x, z, h, m] of [[-13, -9.6, 3, crate], [-12, -9.8, 1, green], [-13.1, -8.4, 2, crate], [-13.2, 9.8, 3, green], [-12.1, 9.9, 2, crate], [6.8, -10, 2, crate], [7.9, -10.1, 1, green], [.4, -10.2, 1, crate], [-5.6, 10.1, 2, green], [.4, 10.2, 2, crate], [5.2, 2.8, 2, green], [5.2, 3.9, 1, crate], [5, -3.2, 1, crate]]) for (let i = 0; i < h; i++) b.box(x, i, z, 1, 1, 1, m);
-    for (const [x, y, z] of [[-13.4, 0, -2.6], [-13.4, 1, -2.6], [-13.4, 0, -1.6], [-13.4, 0, 3], [13.4, 0, 4.5], [13.4, 1, 4.5], [13.4, 0, 5.5], [12.4, 0, 4.5]]) b.box(x, y, z, 1, 1, 1, carton);
+    for (const [x, y, z] of [[-13.4, 0, -2.6], [-13.4, 1, -2.6], [-13.4, 0, -1.6], [-13.4, 0, 3], [13.4, 0, 4.5], [13.4, 1, 4.5], [13.4, 0, 5.5], [12.4, 0, 4.5]]) b.carton(x, y, z, 1, carton, tape, label);
     for (const [x, z] of [[-10.9, 0], [-10.9, 1], [6.9, 6.2], [6.9, 5.2], [13.4, -9.8], [12.5, -10.3], [-.9, -3.6], [2.9, 4]]) { b.cyl(x, 0, z, .42, 1.05, barrel); b.cyl(x, .3, z, .44, .08, black); }
     // 荷台つきの車、青いシート、麻袋
     b.box(10.4, .45, -3, 2.2, .3, 5, black); b.box(10.4, .75, -4.7, 2.2, 1.6, 1.5, truck); b.box(10.4, 1.5, -3.93, 1.8, .6, .04, P('flat', ['#bfe3ea']));

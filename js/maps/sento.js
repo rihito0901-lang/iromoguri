@@ -9,7 +9,7 @@ export default {
     const tile = P('tiles', ['#e9f4f0', '#8fd3d0', '#a9dfda', '#7cc5c7'], { size: 1.6, seed: 4 }), white = P('tiles', ['#cfe0dc', '#fbf7ec', '#f4efe2'], { size: 1.2 }),
       wall = P('tiles', ['#e8d9c4', '#fff3dc', '#fbe9cb'], { size: 2 }), wood = P('planks', ['#c98b56', '#bd7f4b', '#d29862'], { size: 1.6 }), dark = P('planks', ['#7a4a33', '#6d412d'], { size: 1 }),
       water = P('water', ['#4fb6c9', '#9be3e4'], { size: 2.4 }), herb = P('water', ['#d9b23f', '#f1d778'], { size: 2 }), red = P('flat', ['#e2564a']), yellow = P('flat', ['#ffce3d']), navy = P('flat', ['#2d4f86']), pink = P('flat', ['#f6a5a0']),
-      check = P('tiles', ['#ffffff', '#e2564a', '#fff3dc'], { size: 1, checker: true }), locker = P('locker', ['#a06a43', '#f2c879', '#e98a5f', '#7fbfae', '#f7e3b5'], { size: 1.5 }), mirror = P('flat', ['#bfe3ea']), stripe = P('stripes', ['#2d4f86', '#fff3dc'], { n: 8, size: 1.2 }),
+      check = P('tiles', ['#ffffff', '#e2564a', '#fff3dc'], { size: 1, checker: true }), locker = { body: P('planks', ['#b57a4c', '#ab7146'], { size: 1.6, n: 3 }), core: P('flat', ['#7a4a33']), doors: ['#f2c879', '#e98a5f', '#7fbfae', '#f7e3b5'].map(c => P('flat', [c])), knob: P('flat', ['#7a4a33']), size: .56 }, mirror = P('flat', ['#bfe3ea']), stripe = P('stripes', ['#2d4f86', '#fff3dc'], { n: 8, size: 1.2 }),
       mural = P('mural', ['#ffb37a', '#fff0c2', '#e9785a', '#b85267', '#5d4a7c', '#fff6e6'], { fit: true }), noren = P('noren', ['#2d4f86', '#fff3dc'], { fit: true }), mat = P('stripes', ['#8fae5d', '#a5c06e'], { n: 10, size: 1 });
     b.room(tile, wall, 4.2, P('tiles', ['#b9857a', '#d9a08f', '#cf9484'], { size: .8 }), [[-13, -9.9], [-13, 9.9], [-4.6, -10], [-4.6, 10], [.2, -10], [.2, 10], [8.2, -10], [8.2, 10]]);
     // 脱衣所の床(東側)と仕切り
@@ -35,8 +35,8 @@ export default {
     for (const [x, z] of [[2.8, -4], [2.8, 4.2], [-6.6, -9.2], [-6.4, 9.2], [-3, -9.3]]) for (let i = 0; i < 4; i++) b.cyl(x, i * .243, z, .34, .25, i % 2 ? yellow : P('flat', ['#ffb02e']), { top: .38 });
     b.cyl(1.9, 0, -9.2, .5, 1, wood); b.cyl(1.2, 0, 9.1, .5, 1, wood);
     // ロッカー、ベンチ、番台
-    for (const z of [-7.5, -4.5, 4.5, 7.5]) b.box(12.6, .06, z, .8, 2.25, 2.6, locker);
-    b.box(8.2, .06, -5.8, .8, 1.5, 4.5, locker); b.box(8.2, .06, 5.8, .8, 1.5, 4.5, locker);
+    for (const z of [-7.5, -4.5, 4.5, 7.5]) b.locker(12.6, .06, z, 2.6, 2.25, .8, 'w', locker);
+    for (const z of [-5.8, 5.8]) for (const [x, dir] of [[8, 'w'], [8.4, 'e']]) b.locker(x, .06, z, 4.5, 1.5, .4, dir, locker); // 背中合わせ
     b.box(6, .06, -9.4, 3, .5, .9, mat); b.box(6, .06, 9.4, 3, .5, .9, mat); b.box(10.4, .06, -9.4, 2, .5, .9, mat);
     b.box(11.4, .06, 0, 1.2, 1.2, 3.2, stripe); b.box(11.4, 1.26, 0, 1.4, .1, 3.4, dark);
     b.box(8, .06, 0, 1.8, .4, 1.8, mat); for (const z of [-2.8, 2.8]) b.cyl(10.4, .06, z, .32, .8, stripe);

@@ -98,20 +98,20 @@ export class Host {
     const w = this.io.world(), B = p.brain ||= { t: 0, sus: new Map(), look: 0, tank: 6 }; B.t += dt; const pick = a => a[Math.floor(Math.random() * a.length)];
     if (p.role === 'hide') {
       if (!B.goal) { // 壁ぎわの場所を選ぶ
-        for (let i = 0; i < 60; i++) { const [x, z] = w.at(pick(w.open)), wall = w.wall({ x, y: 0, z }, .7, .75); if ((wall || i > 50) && !this.list.some(o => o !== p && o.role === 'hide' && (Math.hypot(o.s.x - x, o.s.z - z) < 2 || o.brain?.goal && Math.hypot(o.brain.goal[0] - x, o.brain.goal[1] - z) < 2.5))) { B.goal = [x, z]; B.wall = wall; break; } } B.goal ||= w.at(pick(w.open)); B.path = w.path(p.s.x, p.s.z, ...B.goal); B.sh = B.wall ? pick([4, 4, 2, 2, 3, 0]) : 5;
+        for (let i = 0; i < 60; i++) { const [x, z] = w.at(pick(w.open)), wall = w.wall({ x, y: 0, z }, .7, .75); if ((wall || i > 50) && !this.list.some(o => o !== p && o.role === 'hide' && (Math.hypot(o.s.x - x, o.s.z - z) < 2 || o.brain?.goal && Math.hypot(o.brain.goal[0] - x, o.brain.goal[1] - z) < 2.5))) { B.goal = [x, z]; B.wall = wall; break; } } B.goal ||= w.at(pick(w.open)); B.path = w.path(p.s.x, p.s.z, ...B.goal); B.sh = B.wall ? pick([0, 1, 2, 2, 3, 3, 4]) : 5;
       }
-      if (!B.set) { if (!this.follow(p, B, 3.4, dt) && B.t > .5) { B.set = true; const s = SHAPES[B.sh], a = B.wall; p.s.sh = B.sh; p.s.lk = 1; if (a) { p.s.x -= a.nx * (a.dist - s.half[2] - .015); p.s.z -= a.nz * (a.dist - s.half[2] - .015); p.s.yaw = Math.atan2(a.nx, a.nz); } B.eye = a ? new THREE.Vector3(p.s.x + a.nx * 4.5, 1.2, p.s.z + a.nz * 4.5) : new THREE.Vector3(p.s.x, 5, p.s.z + .5); B.left = 260; B.skill = 4 + Math.random() * 20; } return; }
+      if (!B.set) { if (!this.follow(p, B, 3.4, dt) && B.t > .5) { B.set = true; const s = SHAPES[B.sh], a = B.wall; p.s.sh = B.sh; p.s.lk = 1; if (a) { p.s.x -= a.nx * (a.dist - s.half[2] - .008); p.s.z -= a.nz * (a.dist - s.half[2] - .008); p.s.yaw = Math.atan2(a.nx, a.nz); } B.eye = a ? new THREE.Vector3(p.s.x + a.nx * 3.5, .95, p.s.z + a.nz * 3.5) : new THREE.Vector3(p.s.x, 5, p.s.z + .5); B.left = 260; B.skill = 4 + Math.random() * 20; } return; }
       if (B.left > 0) { // うしろの景色の色を読んで、すこしずつ塗る
-        const ops = [], d = new THREE.Vector3(); for (const { p: q, l } of facing(p.s, B.eye, 9)) { d.copy(q).sub(B.eye).normalize(); const c = w.color(q.clone().addScaledVector(d, .02), d).rgb.map(v => Math.max(0, Math.min(255, Math.round(v + (Math.random() - .5) * B.skill)))), col = c[0] << 16 | c[1] << 8 | c[2]; if (B.left === 260) ops.push([1, col]); ops.push([2, p.s.sh, ...l.map(v => Math.round(v * 1000)), B.left > 150 ? 210 : 110, col]); B.left -= B.left === 260 ? 2 : 1; }
+        const ops = [], d = new THREE.Vector3(); for (const { p: q, l } of facing(p.s, B.eye, 9)) { d.copy(q).sub(B.eye).normalize(); const c = w.color(q.clone().addScaledVector(d, .02), d).rgb.map(v => Math.max(0, Math.min(255, Math.round(v + (Math.random() - .5) * B.skill)))), col = c[0] << 16 | c[1] << 8 | c[2]; if (B.left === 260) ops.push([1, col]); ops.push([2, p.s.sh, ...l.map(v => Math.round(v * 1000)), B.left > 150 ? 95 : 42, col]); B.left -= B.left === 260 ? 2 : 1; }
         p.ops.push(...ops); this.all({ t: 'op', id: p.id, ops });
       } return;
     }
     if (p.role !== 'seek' || this.phase !== 'hunt') return;
-    B.tank = Math.min(6, B.tank + dt / 2.5); const eye = new THREE.Vector3(p.s.x, p.s.y + 1.15, p.s.z); B.look -= dt; B.cool = (B.cool || 0) - dt;
+    B.tank = Math.min(6, B.tank + dt / 2.5); const eye = new THREE.Vector3(p.s.x, p.s.y + .95, p.s.z); B.look -= dt; B.cool = (B.cool || 0) - dt;
     if (B.look <= 0) {
       B.look = .4; B.target = null; let top = 1;
-      for (const q of this.list) { if (q.role !== 'hide') continue; const t = new THREE.Vector3(q.s.x, q.s.y + SHAPES[q.s.sh].half[1], q.s.z).sub(eye), D = t.length(); t.divideScalar(D); const see = D < 9 && t.x * Math.sin(p.s.yaw) + t.z * Math.cos(p.s.yaw) > .3 && w.cast(eye, t, D - .35) >= D - .36; let s = B.sus.get(q.id) || 0;
-        if (see) { const body = this.io.body(q.id), fit = body ? blend(w, body, q.s, eye, 10) : 50; s += (q.s.lk ? Math.max(.015, (92 - fit) / 100) : 1.6) * (1.5 - D / 9) * .28; } else s *= .93; B.sus.set(q.id, s); if (s > top) { top = s; B.target = q; } }
+      for (const q of this.list) { if (q.role !== 'hide') continue; const t = new THREE.Vector3(q.s.x, q.s.y + SHAPES[q.s.sh].half[1], q.s.z).sub(eye), D = t.length(); t.divideScalar(D); const see = D < 9 && t.x * Math.sin(p.s.yaw) + t.z * Math.cos(p.s.yaw) > .3 && w.cast(eye, t, D - .2) >= D - .21; let s = B.sus.get(q.id) || 0;
+        if (see) { const body = this.io.body(q.id), fit = body ? blend(w, body, q.s, eye, 10) : 50; s += (q.s.lk ? Math.max(.015, (92 - fit) / 100) : 1.6) * (1.5 - D / 9) * .42; } else s *= .93; B.sus.set(q.id, s); if (s > top) { top = s; B.target = q; } }
     }
     if (B.target?.role === 'hide') {
       const q = B.target, dx = q.s.x - p.s.x, dz = q.s.z - p.s.z, a = Math.atan2(dx, dz), e = Math.atan2(Math.sin(a - p.s.yaw), Math.cos(a - p.s.yaw)); p.s.yaw += e * Math.min(1, dt * 6);

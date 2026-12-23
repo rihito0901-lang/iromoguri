@@ -1,7 +1,7 @@
 // 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
 import * as THREE from '../vendor/three.module.min.js';
 import { World } from './world.js';
-import { Body, SHAPES, TYPES, POSES, icon, facing, blend, rattling } from './body.js';
+import { Body, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
 import { MAPS, mapById } from './maps/index.js';
 import { Host, RANGE } from './host.js';
 import * as net from './net.js';
@@ -209,7 +209,7 @@ function orbit(t, h) {
   cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
   cam.lookAt(o); if (up) { cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .15, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
 }
-let prev = performance.now(), sent = 0, fit = 0, frame = 0, slow = 0, tickS = -1;
+let prev = performance.now(), sent = 0, frame = 0, slow = 0, tickS = -1;
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world) return;
   if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); if (ratio < 1.2) world.sun.castShadow = false; resize(); slow = .02; } }
@@ -223,8 +223,9 @@ function play(dt, now) {
     b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .038, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
+  document.body.classList.toggle('tight', G.role === 'hide' && !!me?.tight);
   if (G.phase === 'result') { if (innerWidth < innerHeight) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .17, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset(); tour(dt); } else if (G.role === 'seek') { if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(self.x, self.y + .95, self.z); cam.rotation.set(view.pitch, view.yaw + Math.PI, 0, 'YXZ'); G.tank = Math.min(6, G.tank + (G.phase === 'hunt' ? dt / 2.5 : 0)); G.swing = Math.max(0, (G.swing || 0) - dt * 4); ladle.visible = G.phase === 'hunt'; ladle.position.set(cam.aspect < 1 ? -.02 : .24, cam.aspect < 1 ? -.34 : -.25, -.62); ladle.rotation.x = -Math.sin(G.swing * Math.PI) * 1.1; drawTank(); }
-  else if (G.role === 'hide') { orbit(self, SHAPES[self.sh].half[1] + (painting ? 0 : .03)); if (frame % 3 === 0 && me) { fit += (blend(world, me, me.cur, cam.position, 4) - fit) * .08; $('meter').querySelector('b').style.width = fit + '%'; $('meter').querySelector('em').textContent = Math.round(fit); } }
+  else if (G.role === 'hide') { orbit(self, SHAPES[self.sh].half[1] + (painting ? 0 : .03)); }
   else { let w = bodies.get(G.watch); if (!w || w.role === 'ghost') { const n = G.ps.find(p => p.id !== G.id && (p.role === 'seek' || p.role === 'hide')); G.watch = n?.id; w = bodies.get(G.watch); } if (w) { orbit(w.cur, w.role === 'seek' ? .7 : .09); $('watch').textContent = `${nameOf(G.watch)} を観戦中`; } }
   const s = Math.max(0, Math.ceil((G.end - Date.now()) / 1000)); if (s !== tickS) { tickS = s; $('time').textContent = $('blindt').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('phase').textContent = { prep: '準備', hunt: 'さがす時間', result: '結果発表' }[G.phase] || ''; $('clock').classList.toggle('hurry', s <= 10); if (s && s <= 5 && G.phase !== 'result') sfx('tick'); }
 }
@@ -251,4 +252,4 @@ setInterval(() => { if (G?.link) { G.send({ t: 'hb' }); if (Date.now() - G.heard
 async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} } document.addEventListener('visibilitychange', () => { if (!document.hidden && G) { keepAwake(); if (G.host && !G.practice) toast('部屋を作った人が画面を離れると、全員の対戦が止まります', 4000); } });
 const q = new URLSearchParams(location.search).get('r'); if (q && net.canOnline()) { $('code').value = q.toUpperCase().slice(0, 5); status('名前を入れて「入る」を押してください'); }
 titleScene(); requestAnimationFrame(loop);
-if (/[?&]debug/.test(location.search)) window.__iro = { get G() { return G; }, get world() { return world; }, bodies, self, view, cam, THREE, get fit() { return fit; } };
+if (/[?&]debug/.test(location.search)) window.__iro = { get G() { return G; }, get world() { return world; }, bodies, self, view, cam, THREE };

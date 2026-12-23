@@ -86,6 +86,11 @@ export class World {
     }
     if (d.y < 0) best = Math.min(best, Math.max(0, -o.y / d.y)); return best;
   }
+  /** 両側か頭の上がふさがった、狭い隙間にいるか。half は体の大きさの半分 */
+  tight(p, half) {
+    const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .4);
+    return L(1, 0, 0) + L(-1, 0, 0) < .36 || L(0, 0, 1) + L(0, 0, -1) < .36 || L(0, 1, 0) < half[1] + .1;
+  }
   /** 見た目の面に光線を当て、その場所の塗り色を読む */
   color(o, d, far = 60) {
     this.ray.set(o, d); this.ray.far = far; const h = this.ray.intersectObjects(this.pick, false)[0];

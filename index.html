@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>いろもぐり</title>
-<meta name="claude:search" content="ブラウザで遊べる3Dの擬態かくれんぼ対戦ゲーム。身長12cmの記号のような小さな人の体に色を塗り、ポーズを変えて景色に溶け込む。さがす側は水をかけて見つける。銭湯と夜の市場の2マップ、CPU対戦つき。スマホとPCに対応。">
+<meta name="claude:search" content="ブラウザで遊べる3Dの擬態かくれんぼ対戦ゲーム。身長13cmの記号のような小さな人の体に色を塗り、ポーズを変えて景色に溶け込む。さがす側は水をかけて見つける。銭湯と夜の市場の2マップ、CPU対戦つき。スマホとPCに対応。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="description" content="体に色を塗って景色にもぐる、オンライン擬態かくれんぼ">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -45,7 +45,7 @@
   <div id="seek"><div id="tank"></div><button id="shot">ばしゃ!</button><button id="zoom">のぞく</button><button id="jump2">ジャンプ</button></div>
   <div id="ghost"><span id="watch"></span><button id="nextw">つぎの人</button><button id="skip">結果へ</button></div>
   <div id="palette">
-    <div class="tools"><button id="t-brush">ふで</button><button id="t-pick">ひろう</button><button id="t-fill">全部ぬる</button><button id="undo">もどす</button><button id="done" class="main">とじる</button></div>
+    <div class="tools"><button id="t-brush">ふで</button><button id="t-pick">ひろう</button><button id="t-fill">全部<br>ぬる</button><button id="undo">もどす</button><button id="camlock" aria-pressed="false">視点<br>固定</button><button id="done" class="main">とじる</button></div>
     <div id="recent"></div>
     <div class="sl"><span id="now"></span><label>色<input id="h" type="range" min="0" max="360" value="30"></label><label>濃さ<input id="s" type="range" min="0" max="100" value="60"></label><label>明るさ<input id="v" type="range" min="0" max="100" value="90"></label><label>太さ<input id="r" type="range" min="20" max="280" value="90"></label></div>
   </div>
@@ -55,8 +55,8 @@
 <div id="result"><h2 id="rtitle"></h2><p id="rname"></p><ol id="rows"></ol><button id="rnext">ロビーへ</button></div>
 
 <dialog id="how"><h2>遊びかた</h2>
-  <h3>かくれる人</h3><p>準備時間のあいだに場所を決めます。「ひろう」で景色の色を取り、体を指でなぞって塗ります。体の外をなぞると見る角度が変わり、2本指で拡大できます。</p>
-  <p>身長は約12cm。5つの体型と6つのポーズから選んで「かたまる」と動かなくなります。壁のそばなら、ジャンプ中でも張りつけます。ときどき「ぷるっ」と震えるので油断は禁物です。</p>
+  <h3>かくれる人</h3><p>準備時間のあいだに場所を決めます。「ひろう」で景色の色を取り、体を指でなぞって塗ります。体の外をなぞると見る角度が変わり、2本指で拡大できます。「視点固定」を押すと、塗っている間に角度が動きません。</p>
+  <p>身長は約13cm。5つの体型と6つのポーズから選んで「かたまる」と動かなくなります。壁のそばなら、ジャンプ中でも張りつけます。狭い隙間に入ると、ときどき「ぷるっ」と震えます。</p>
   <p>探されている間に「なく」と30点もらえますが、声で場所がばれます。</p>
   <h3>さがす人</h3><p>画面中央に合わせて「ばしゃ!」で水をかけます。水は6回分で、少しずつたまります。「のぞく」で遠くを拡大できます。残り30秒からは、隠れた人が勝手に鳴きます。</p>
   <h3>勝ち負け</h3><p>全員見つければさがす側の勝ち、1人でも残ればかくれる側の勝ちです。「ふえおに」では、見つかった人もさがす側になります。</p>

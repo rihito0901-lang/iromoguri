@@ -7,7 +7,7 @@ const PARTS = [
   { id: 'head', rect: [0, 0, 160, 80], nu: 28, nv: 18 }, { id: 'torso', rect: [160, 0, 160, 80], nu: 32, nv: 18 },
   ...[['arm', 1], ['arm', -1], ['leg', 1], ['leg', -1]].map(([id, side], i) => ({ id, side, rect: [i * 80, 80, 80, 80], nu: 14, nv: 16 })),
 ];
-const K = .2; // 下の寸法にかける倍率。ふつう体型で身長およそ12cm
+const K = .22; // 下の寸法にかける倍率。ふつう体型で身長およそ13cm
 // 体型。tall = 縦の伸び、top/bottom = 胴の上下の半分の幅、deep = 厚みの半分、n = 角ばり具合(2で丸)
 export const TYPES = [
   { name: 'ふつう', tall: 1, top: .085, bottom: .066, deep: .036, n: 4, head: .066, hn: 2, arm: .022, leg: .029 },
@@ -58,7 +58,7 @@ export const SHAPES = TYPES.flatMap(t => POSES.map((_, i) => {
 }));
 /** 正面から見た影絵のボタン画像 */
 export function icon(i, size = 72) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 6.6; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
+  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 6; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
   g.beginPath(); for (let n = 0; n < index.length; n += 3) { for (let m = 0; m < 3; m++) { const q = index[n + m] * 3, x = size / 2 + (lie ? P[q + 2] : P[q]) * k, y = lie ? size / 2 + P[q] * k : size * .95 - P[q + 1] * k; m ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); } g.fill('nonzero'); g.stroke(); return c;
 }
 export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか
@@ -79,7 +79,7 @@ export class Body {
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.tex })); this.mesh.receiveShadow = true; this.mesh.userData.body = this; this.root.add(this.mesh);
     this.spot = new THREE.Mesh(spotGeo, spot); this.spot.position.y = .0015; this.root.add(this.spot);
     this.hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(.2, .25, .2, 18), hatMat), brim = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .05, 18), bandMat); top.position.y = .12; this.hat.add(top, brim); this.hat.visible = false; this.hat.scale.setScalar(.3 * K); this.root.add(this.hat);
-    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.twitch = 6 + Math.random() * 8; this.air = 0; this.snaps = []; this.locked = false; this.reset();
+    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.twitch = 2; this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.reset();
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
@@ -98,7 +98,7 @@ export class Body {
     const s = this.snaps.pop(); if (s) { this.px.set(s); this.tex.needsUpdate = true; } else { this.flood(this.base); for (const o of this.ops) this.draw(o); } return true;
   }
   setShape(i) { if (i === this.shape || !SHAPES[i]) return; this.from = this.shape; this.shape = i; this.t = 0; }
-  setSeeker(v) { this.root.scale.setScalar(v ? 7.5 : 1); this.hat.visible = v; }
+  setSeeker(v) { this.root.scale.setScalar(v ? 6.8 : 1); this.hat.visible = v; }
   update(dt, speed = 0) {
     const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 6;
     if (this.t < 1 || !this.placed || this.amp || this.swung) {
@@ -106,8 +106,8 @@ export class Body {
       for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
 const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
     }
-    // 固まっていても、ときどき「ぷるっ」と震えてしまう
-    this.twitch -= dt; if (this.twitch < -.4) this.twitch = 9 + Math.random() * 8; this.mesh.rotation.z = this.locked && this.twitch < 0 ? Math.sin(this.twitch * 60) * .07 : 0; this.spot.visible = this.air < .02;
+    // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
+    if (this.tight) this.twitch -= dt; else this.twitch = 2; if (this.twitch < -.4) this.twitch = 4 + Math.random() * 3; this.mesh.rotation.z = this.tight && this.twitch < 0 ? Math.sin(this.twitch * 60) * .07 : 0; this.spot.visible = this.air < .02;
     this.mesh.position.y = mv ? Math.abs(Math.sin(this.walk)) * .02 * K : 0;
   }
   dispose() { this.geo.dispose(); this.tex.dispose(); this.mesh.material.dispose(); this.root.removeFromParent(); }

@@ -91,7 +91,7 @@ function setPhase(m) {
 function drawCount() { const h = G.ps.filter(p => p.role === 'hide').length, s = G.ps.filter(p => p.role === 'seek').length; $('count').textContent = `かくれ ${h} / さがす ${s}`; }
 
 // ---- ロビー ----
-const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[90, '90秒'], [180, '3分'], [240, '4分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
+const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[90, '90秒'], [180, '3分'], [240, '4分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['level', 'CPUの強さ', [['easy', 'よわい'], ['normal', 'ふつう'], ['hard', 'つよい']]], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
 $('maps').append(...MAPS.map(m => { const b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'), s = document.createElement('small'); m.swatch.forEach(c => { const e = document.createElement('span'); e.style.background = c; i.append(e); }); n.textContent = m.name; s.textContent = m.note; b.append(i, n, s); b.dataset.id = m.id; b.onclick = () => { sfx('tap'); G.send({ t: 'set', v: { map: m.id } }); }; return b; }));
 $('opts').append(...OPTS.map(([k, t, L]) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = t; s.id = 'o-' + k; L.forEach(([v, n]) => s.add(new Option(n, v))); s.onchange = () => G.send({ t: 'set', v: { [k]: typeof L[0][0] === 'number' ? +s.value : s.value } }); l.append(s); return l; }));
 function drawLobby() {
@@ -122,9 +122,9 @@ $('rnext').onclick = $('skip').onclick = () => G?.send({ t: 'end' });
 $('nextw').onclick = () => { const L = G.ps.filter(p => p.id !== G.id && (p.role === 'hide' || p.role === 'seek')); if (L.length) G.watch = L[(L.findIndex(p => p.id === G.watch) + 1) % L.length].id; };
 
 // ---- 操作 ----
-const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, ptr = new Map(); let painting = false, tool = 'brush', color = 0xe8b070, radius = .009, last = null, pend = [], pinch = 0;
+const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, ptr = new Map(); let painting = false, fixed = false, tool = 'brush', color = 0xe8b070, radius = .009, last = null, pend = [], pinch = 0;
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, cam); };
-function paintMode(v) { if (v && G?.role !== 'hide') return; if (v && !painting) { view.yaw = self.yaw + Math.PI; view.pitch = SHAPES[self.sh].lie ? 1 : .12; view.dist = .27; } painting = v; last = null; B.classList.toggle('painting', v); if (!v) $('picker').style.display = 'none'; }
+function paintMode(v) { if (v && G?.role !== 'hide') return; if (v && !painting && !fixed) { view.yaw = self.yaw + Math.PI; view.pitch = SHAPES[self.sh].lie ? 1 : .12; view.dist = .27; } painting = v; last = null; B.classList.toggle('painting', v); if (!v) $('picker').style.display = 'none'; }
 function stamp(p) { const b = bodies.get(G.id), l = b.mesh.worldToLocal(p.clone()), op = [G.stroke, self.sh, ...[l.x, l.y, l.z, radius].map(v => Math.round(v * 10000)), color]; b.apply(op); pend.push(op); }
 function brush(e) {
   const b = bodies.get(G.id); if (!b || b.t < 1) return false; aim(e); const h = ray.intersectObject(b.mesh, false)[0]; if (!h) { last = null; return false; }
@@ -134,7 +134,7 @@ function pick(e, done) { aim(e); const c = world.color(ray.ray.origin, ray.ray.d
 const cv = $('view');
 cv.addEventListener('pointerdown', e => {
   unlock(); if (!G || B.dataset.screen !== 'play' || G.phase === 'result') return; document.activeElement?.blur?.(); try { cv.setPointerCapture(e.pointerId); } catch {} const p = { x: e.clientX, y: e.clientY, mode: 'look' }; ptr.set(e.pointerId, p);
-  if (painting) { if (ptr.size === 2) { for (const q of ptr.values()) q.mode = 'pinch'; pinch = 0; last = null; $('picker').style.display = 'none'; return; } if (tool === 'pick') { p.mode = 'pick'; pick(e); return; } bodies.get(G.id)?.snapshot(); G.stroke++; last = null; if (brush(e)) p.mode = 'brush'; else bodies.get(G.id)?.snaps.pop(); return; }
+  if (painting) { if (ptr.size === 2 && fixed) { p.mode = 'none'; return; } if (ptr.size === 2) { for (const q of ptr.values()) q.mode = 'pinch'; pinch = 0; last = null; $('picker').style.display = 'none'; return; } if (tool === 'pick') { p.mode = 'pick'; pick(e); return; } bodies.get(G.id)?.snapshot(); G.stroke++; last = null; if (brush(e) || fixed) p.mode = 'brush'; else bodies.get(G.id)?.snaps.pop(); return; }
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stick.id === null && (G.role === 'hide' || G.role === 'seek')) { p.mode = 'stick'; Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; }
   else if (e.pointerType === 'mouse' && G.role === 'seek' && G.phase === 'hunt') { if (document.pointerLockElement === cv) shoot(); else { const r = cv.requestPointerLock?.(); r?.catch?.(() => {}); } }
 });
@@ -160,7 +160,7 @@ function setShapeUI() { const mark = (id, k) => [...$(id).children].forEach((b, 
 setShapeUI();
 $('zoom').onclick = () => { G.zoom = !G.zoom; $('zoom').classList.toggle('on', G.zoom); resize(); };
 function shapeTo(i) { if (G?.role !== 'hide' || i === self.sh) return; const lk = self.lk; if (lk) toggleLock(true); self.sh = i; setShapeUI(); sfx('shape'); if (lk) toggleLock(true); }
-const me_r = () => G?.role === 'seek' ? .3 : .035, me_s = () => G?.role === 'seek' ? .36 : .07;
+const me_r = () => G?.role === 'seek' ? .3 : .038, me_s = () => G?.role === 'seek' ? .36 : .07;
 const onFloor = () => self.y - world.ground(self.x, self.z, me_r(), self.y, me_s()) < .012;
 function toggleLock(quiet) {
   if (G?.role !== 'hide') return; if (self.lk) { self.lk = 0; self.vy = 0; } else {
@@ -192,6 +192,7 @@ function setColor(c, sliders) {
 function keepColor() { const i = recent.indexOf(color); if (i >= 0) return; recent.unshift(color); recent.length = 8; drawRecent(); }
 function drawRecent() { $('recent').replaceChildren(...recent.map(c => { const b = document.createElement('button'); b.style.background = hex(c); b.ariaLabel = `色 ${hex(c)}`; b.onclick = () => { setColor(c, true); setTool('brush'); }; return b; })); }
 for (const i of ['h', 's', 'v']) { $(i).oninput = () => setColor(hsv(+$('h').value, $('s').value / 100, $('v').value / 100)); $(i).onchange = keepColor; } $('r').oninput = () => { radius = $('r').value / 10000; };
+$('camlock').onclick = () => { fixed = !fixed; $('camlock').classList.toggle('on', fixed); $('camlock').setAttribute('aria-pressed', fixed); toast(fixed ? '視点を固定しました' : '視点の固定をやめました'); sfx('tap'); };
 $('t-brush').onclick = () => setTool('brush'); $('t-pick').onclick = () => setTool('pick'); $('t-fill').onclick = () => { const b = bodies.get(G.id); b.snapshot(); const op = [++G.stroke, color]; b.apply(op); pend.push(op); sfx('splash', .5); };
 drawRecent(); setColor(recent[0], true); setTool('brush');
 
@@ -218,7 +219,7 @@ function play(dt, now) {
   if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
-    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .035, b.cur.y) : 0; b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
+    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .038, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
   if (G.phase === 'result') { if (innerWidth < innerHeight) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .17, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset(); tour(dt); } else if (G.role === 'seek') { if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(self.x, self.y + .95, self.z); cam.rotation.set(view.pitch, view.yaw + Math.PI, 0, 'YXZ'); G.tank = Math.min(6, G.tank + (G.phase === 'hunt' ? dt / 2.5 : 0)); G.swing = Math.max(0, (G.swing || 0) - dt * 4); ladle.visible = G.phase === 'hunt'; ladle.position.set(cam.aspect < 1 ? -.02 : .24, cam.aspect < 1 ? -.34 : -.25, -.62); ladle.rotation.x = -Math.sin(G.swing * Math.PI) * 1.1; drawTank(); }

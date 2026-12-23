@@ -10,7 +10,7 @@ export class World {
     [this.W, this.D] = def.size; this.sky = new THREE.Color(def.sky);
     const h = new THREE.HemisphereLight(def.light.sky, def.light.ground, def.light.hemi); this.group.add(h);
     const s = this.sun = new THREE.DirectionalLight(def.light.sun, def.light.power); s.position.set(...def.light.dir).multiplyScalar(20);
-    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0006; s.shadow.normalBias = .03;
+    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0005; s.shadow.normalBias = .012;
     const r = Math.max(this.W, this.D) * .62; Object.assign(s.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 60 });
     this.group.add(s, s.target);
     def.build(this.builder());
@@ -60,12 +60,12 @@ export class World {
   }
 
   // ---- 当たり判定 ----
-  ground(x, z, r, y) {
-    let g = 0; for (const c of this.colliders) { if (c.y1 > y + .36 || c.y1 <= g) continue; const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < r * r * .7) g = c.y1; } return g;
+  ground(x, z, r, y, step = .07) {
+    let g = 0; for (const c of this.colliders) { if (c.y1 > y + step || c.y1 <= g) continue; const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < r * r * .7) g = c.y1; } return g;
   }
-  push(p, r, h) {
+  push(p, r, h, step = .07) {
     for (let k = 0; k < 2; k++) for (const c of this.colliders) {
-      if (c.y1 <= p.y + .36 || c.y0 >= p.y + h) continue;
+      if (c.y1 <= p.y + step || c.y0 >= p.y + h) continue;
       const nx = Math.max(c.x0, Math.min(p.x, c.x1)), nz = Math.max(c.z0, Math.min(p.z, c.z1)); let dx = p.x - nx, dz = p.z - nz; const d2 = dx * dx + dz * dz;
       if (d2 >= r * r) continue;
       if (d2 > 1e-8) { const d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }

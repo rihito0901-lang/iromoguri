@@ -91,8 +91,8 @@ const cache = new Map();
 /** 素材を作る。size = 模様1枚が覆う長さ(m)。fit:true なら面いっぱいに1枚貼る。 */
 export function pattern(kind, colors, o = {}) {
   const key = JSON.stringify([kind, colors, o]); if (cache.has(key)) return cache.get(key);
-  const S = o.px || (kind === 'flat' ? 4 : kind === 'mural' ? 512 : 256), cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const g = cv.getContext('2d', { willReadFrequently: true }); PAINT[kind](g, S, colors, o);
+  const D = kind === 'flat' ? 4 : kind === 'mural' ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.scale(S / D, S / D); PAINT[kind](g, D, colors, o);
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {

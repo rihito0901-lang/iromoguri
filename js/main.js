@@ -1,7 +1,7 @@
 // 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
 import * as THREE from '../vendor/three.module.min.js';
 import { World } from './world.js';
-import { Body, SHAPES, blend } from './body.js';
+import { Body, SHAPES, TYPES, POSES, icon, facing, blend } from './body.js';
 import { MAPS, mapById } from './maps/index.js';
 import { Host, RANGE } from './host.js';
 import * as net from './net.js';
@@ -10,15 +10,17 @@ import { sfx, unlock, setMuted, isMuted } from './audio.js';
 const $ = id => document.getElementById(id), B = document.body, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ORANGE = 0xff8a3c;
 
+let G = null; // いま居る部屋
+
 // ---- 描画 ----
 const gl = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, .06, 120); scene.add(cam); let ratio = Math.min(devicePixelRatio || 1, 2);
-function resize() { const w = innerWidth, h = innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 60; cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 1, .012, 120); scene.add(cam); let ratio = Math.min(devicePixelRatio || 1, 2);
+function resize() { const w = innerWidth, h = innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); cam.aspect = w / h; cam.fov = (w < h ? 74 : 60) * (G?.zoom ? .38 : 1); cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
 // さがす人が持つ、ひしゃく
 const ladle = new THREE.Group(); { const m = c => new THREE.MeshLambertMaterial({ color: c }), a = new THREE.Mesh(new THREE.CylinderGeometry(.013, .016, .5, 8), m(0xb97a48)), c = new THREE.Mesh(new THREE.CylinderGeometry(.075, .065, .09, 16), m(0xffce3d)), w = new THREE.Mesh(new THREE.CylinderGeometry(.066, .066, .01, 16), m(0x6fdbe6)); a.rotation.x = 1.2; a.position.set(0, -.08, .22); w.position.y = .045; ladle.add(a, c, w); ladle.position.set(.24, -.25, -.62); ladle.visible = false; cam.add(ladle); }
 
-let world = null, bodies = new Map(), G = null; // G = いま居る部屋
-const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: 2.3 };
+let world = null, bodies = new Map();
+const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: .75 };
 function loadWorld(id) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id)); scene.add(world.group); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
 function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
 function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
@@ -34,7 +36,7 @@ function toast(s, ms = 2600) { $('toast').textContent = s; $('toast').classList.
 function feed(s) { const p = document.createElement('p'); p.textContent = s; $('feed').append(p); while ($('feed').children.length > 4) $('feed').firstChild.remove(); setTimeout(() => p.remove(), 5000); }
 const status = s => { $('status').textContent = s || ''; }, screen = s => { B.dataset.screen = s; };
 const nameOf = id => G?.ps.find(p => p.id === id)?.name || 'だれか';
-function role(r) { if (!G) return; G.role = r; B.dataset.role = r; ladle.visible = false; if (r !== 'hide') paintMode(false); }
+function role(r) { if (!G) return; G.role = r; G.zoom = false; $('zoom').classList.remove('on'); resize(); B.dataset.role = r; ladle.visible = false; if (r !== 'hide') paintMode(false); }
 
 // ---- 部屋 ----
 function enter(o) { G = { id: null, ps: [], phase: 'lobby', role: 'wait', end: 0, set: {}, ...o }; B.classList.toggle('guest', !G.host); B.dataset.phase = 'lobby'; G.heard = Date.now(); }
@@ -62,10 +64,10 @@ function onMsg(m) {
   if (m.t === 'hi') G.id = m.id;
   if (m.t === 'lobby') { G.ps = m.ps; G.set = m.set; if (m.phase === 'lobby') drawLobby(); drawCount(); }
   if (m.t === 'start') {
-    loadWorld(m.map); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.role = m.roles[id]; }
-    Object.assign(self, { sh: 0, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); $('lock').classList.remove('on'); keepAwake();
+    loadWorld(m.map); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.zoom = false; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.setShape(id === G.id ? bodyType * 6 : 0); b.role = m.roles[id]; }
+    Object.assign(self, { sh: bodyType * 6, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); $('lock').classList.remove('on'); keepAwake();
   }
-  if (m.t === 'place') { for (const id in m.at) { const [x, y, z, yaw] = m.at[id], b = bodyOf(id); Object.assign(b.cur, { x, y, z, yaw }); Object.assign(b.to, { x, y, z, yaw }); if (id === G.id) { Object.assign(self, { x, y, z, yaw }); view.yaw = yaw; view.pitch = .25; view.dist = 2.3; } } }
+  if (m.t === 'place') { for (const id in m.at) { const [x, y, z, yaw] = m.at[id], b = bodyOf(id); Object.assign(b.cur, { x, y, z, yaw }); Object.assign(b.to, { x, y, z, yaw }); if (id === G.id) { Object.assign(self, { x, y, z, yaw }); view.yaw = yaw; view.pitch = .25; view.dist = .75; } } }
   if (m.t === 'phase') setPhase(m);
   if (m.t === 'w') { G.end = Date.now() + m.left; for (const [id, x, y, z, yaw, pitch, sh, lk] of m.ps) if (id !== G.id && bodies.has(id)) Object.assign(bodies.get(id).to, { x, y, z, yaw, pitch, sh, lk }); }
   if (m.t === 'op') { const b = bodies.get(m.id); if (b && m.id !== G.id) m.ops.forEach(o => b.apply(o)); }
@@ -73,8 +75,8 @@ function onMsg(m) {
   if (m.t === 'shot') { const p = V(...m.to); splash(p, 14); if (m.id !== G.id) sfx('splash', near(p)); }
   if (m.t === 'whistle') { const b = bodies.get(m.id); if (b) { const p = V(b.cur.x, b.cur.y + .5, b.cur.z), d = p.clone().sub(cam.position), r = V(1, 0, 0).applyQuaternion(cam.quaternion); sfx('whistle', Math.max(.12, near(p)), clamp(d.normalize().dot(r), -1, 1)); if (m.id === G.id) toast('ないてしまった!'); } }
   if (m.t === 'caught') {
-    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .3, b.cur.z), 36, 1.2); b.role = m.role; if (m.role === 'seek') b.setSeeker(true); else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
-    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = 0; role(m.role); view.pitch = m.role === 'seek' ? 0 : .3; if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
+    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .06, b.cur.z), 30, .7); b.role = m.role; if (m.role === 'seek') b.setSeeker(true); else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
+    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = bodyType * 6; role(m.role); view.pitch = m.role === 'seek' ? 0 : .3; if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
   }
   if (m.t === 'bye') { bodies.get(m.id)?.dispose(); bodies.delete(m.id); feed(`${m.name} が出ました`); }
 }
@@ -89,7 +91,7 @@ function setPhase(m) {
 function drawCount() { const h = G.ps.filter(p => p.role === 'hide').length, s = G.ps.filter(p => p.role === 'seek').length; $('count').textContent = `かくれ ${h} / さがす ${s}`; }
 
 // ---- ロビー ----
-const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[90, '90秒'], [150, '2分半'], [240, '4分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
+const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[90, '90秒'], [180, '3分'], [240, '4分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
 $('maps').append(...MAPS.map(m => { const b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'), s = document.createElement('small'); m.swatch.forEach(c => { const e = document.createElement('span'); e.style.background = c; i.append(e); }); n.textContent = m.name; s.textContent = m.note; b.append(i, n, s); b.dataset.id = m.id; b.onclick = () => { sfx('tap'); G.send({ t: 'set', v: { map: m.id } }); }; return b; }));
 $('opts').append(...OPTS.map(([k, t, L]) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = t; s.id = 'o-' + k; L.forEach(([v, n]) => s.add(new Option(n, v))); s.onchange = () => G.send({ t: 'set', v: { [k]: typeof L[0][0] === 'number' ? +s.value : s.value } }); l.append(s); return l; }));
 function drawLobby() {
@@ -109,21 +111,21 @@ function showResult(r) {
 }
 function tour(dt) {
   if (!G.tour?.length) return; G.tt -= dt; if (G.tt <= 0) {
-    G.ti = (G.ti + 1) % G.tour.length; G.tt = 4; const x = G.tour[G.ti], a = x.at, s = SHAPES[a.sh], o = V(a.x, a.y + Math.max(.2, s.half[1]), a.z); let best = 0, by = a.yaw;
-    for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .15, y: o.y, z: o.z + Math.cos(y) * .15 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * 2; if (d > best) { best = d; by = y; } }
-    const D = clamp(best - .5, 1, 2); G.shot = { p: V(clamp(o.x + Math.sin(by) * D, -world.W / 2 + .2, world.W / 2 - .2), o.y + (s.lie ? 1.2 : .3), clamp(o.z + Math.cos(by) * D, -world.D / 2 + .2, world.D / 2 - .2)), o }; $('rname').textContent = `${x.name} はどこ?`; bodies.get(x.id).show = false; for (const l of $('rows').children) l.classList.toggle('now', l.dataset.id === x.id);
+    G.ti = (G.ti + 1) % G.tour.length; G.tt = 4; const x = G.tour[G.ti], a = x.at, s = SHAPES[a.sh], o = V(a.x, a.y + Math.max(.04, s.half[1]), a.z); let best = 0, by = a.yaw;
+    for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .04, y: o.y, z: o.z + Math.cos(y) * .04 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * 2; if (d > best) { best = d; by = y; } }
+    const at = (D, up) => V(clamp(o.x + Math.sin(by) * D, -world.W / 2 + .05, world.W / 2 - .05), o.y + up, clamp(o.z + Math.cos(by) * D, -world.D / 2 + .05, world.D / 2 - .05)), D = clamp(best - .2, .3, 2); G.shot = { p: at(D, s.lie ? .9 : .4), near: at(Math.min(.42, D), s.lie ? .4 : .08), o }; $('rname').textContent = `${x.name} はどこ?`; bodies.get(x.id).show = false; for (const l of $('rows').children) l.classList.toggle('now', l.dataset.id === x.id);
   }
-  const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); splash(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1] * 2, b.cur.z), 12, .7); }
-  cam.position.lerp(G.shot.p, G.tt > 3.95 ? 1 : .05); cam.lookAt(G.shot.o);
+  const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); splash(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1] * 2, b.cur.z), 10, .35); }
+  cam.position.lerp(b?.show ? G.shot.near : G.shot.p, G.tt > 3.95 ? 1 : .09); cam.lookAt(G.shot.o);
 }
 $('rnext').onclick = $('skip').onclick = () => G?.send({ t: 'end' });
 $('nextw').onclick = () => { const L = G.ps.filter(p => p.id !== G.id && (p.role === 'hide' || p.role === 'seek')); if (L.length) G.watch = L[(L.findIndex(p => p.id === G.watch) + 1) % L.length].id; };
 
 // ---- 操作 ----
-const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, ptr = new Map(); let painting = false, tool = 'brush', color = 0xe8b070, radius = .045, last = null, pend = [], pinch = 0;
+const keys = new Set(), stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, ptr = new Map(); let painting = false, tool = 'brush', color = 0xe8b070, radius = .009, last = null, pend = [], pinch = 0;
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), aim = e => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(ndc, cam); };
-function paintMode(v) { if (v && G?.role !== 'hide') return; if (v && !painting) { view.yaw = self.yaw + Math.PI; view.pitch = SHAPES[self.sh].lie ? 1 : .12; view.dist = 1.25; } painting = v; last = null; B.classList.toggle('painting', v); if (!v) $('picker').style.display = 'none'; }
-function stamp(p) { const b = bodies.get(G.id), l = b.mesh.worldToLocal(p.clone()), op = [G.stroke, self.sh, ...[l.x, l.y, l.z, radius].map(v => Math.round(v * 1000)), color]; b.apply(op); pend.push(op); }
+function paintMode(v) { if (v && G?.role !== 'hide') return; if (v && !painting) { view.yaw = self.yaw + Math.PI; view.pitch = SHAPES[self.sh].lie ? 1 : .12; view.dist = .27; } painting = v; last = null; B.classList.toggle('painting', v); if (!v) $('picker').style.display = 'none'; }
+function stamp(p) { const b = bodies.get(G.id), l = b.mesh.worldToLocal(p.clone()), op = [G.stroke, self.sh, ...[l.x, l.y, l.z, radius].map(v => Math.round(v * 10000)), color]; b.apply(op); pend.push(op); }
 function brush(e) {
   const b = bodies.get(G.id); if (!b || b.t < 1) return false; aim(e); const h = ray.intersectObject(b.mesh, false)[0]; if (!h) { last = null; return false; }
   if (last) { const n = Math.min(12, Math.floor(last.distanceTo(h.point) / (radius * .5))); for (let i = 1; i < n; i++) stamp(last.clone().lerp(h.point, i / n)); } stamp(h.point); last = h.point.clone(); return true;
@@ -136,26 +138,33 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && stick.id === null && (G.role === 'hide' || G.role === 'seek')) { p.mode = 'stick'; Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); $('stick').style.cssText = `display:block;left:${e.clientX}px;top:${e.clientY}px`; }
   else if (e.pointerType === 'mouse' && G.role === 'seek' && G.phase === 'hunt') { if (document.pointerLockElement === cv) shoot(); else { const r = cv.requestPointerLock?.(); r?.catch?.(() => {}); } }
 });
-function look(dx, dy, k = .0052) { const s = G.role === 'seek' ? 1 : -1; view.yaw -= dx * k; view.pitch = clamp(view.pitch + dy * k * -s, G.role === 'seek' ? -1.4 : -.35, 1.35); }
+function look(dx, dy, k = .0052) { if (G.zoom) k *= .4; const s = G.role === 'seek' ? 1 : -1; view.yaw -= dx * k; view.pitch = clamp(view.pitch + dy * k * -s, G.role === 'seek' ? -1.4 : -.35, 1.35); }
 cv.addEventListener('pointermove', e => {
   if (!G) return; if (document.pointerLockElement === cv) return look(e.movementX, e.movementY, .0026); const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (p.mode === 'stick') { const x = e.clientX - stick.ox, y = e.clientY - stick.oy, l = Math.hypot(x, y), k = Math.min(1, l / 48) / (l || 1); stick.x = x * k; stick.y = y * k; $('stick').firstChild.style.transform = `translate(${stick.x * 42}px,${stick.y * 42}px)`; }
   if (p.mode === 'look') look(dx, dy); if (p.mode === 'brush') for (const q of e.getCoalescedEvents?.().slice(-4) || [e]) brush(q); if (p.mode === 'pick') pick(e);
-  if (p.mode === 'pinch' && ptr.size > 1) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = clamp(view.dist * pinch / d, .55, 5); pinch = d; look(dx / 2, dy / 2); }
+  if (p.mode === 'pinch' && ptr.size > 1) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = clamp(view.dist * pinch / d, .1, 3); pinch = d; look(dx / 2, dy / 2); }
 });
 const up = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.mode === 'pick' && G && painting) pick(e, e.type === 'pointerup'); if (p.mode === 'stick') { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } last = null; };
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { view.dist = clamp(view.dist * (1 + e.deltaY * .001), .55, 5); }, { passive: true });
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { view.dist = clamp(view.dist * (1 + e.deltaY * .001), .1, 3); }, { passive: true });
 for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault()); document.addEventListener('touchmove', e => { if (B.dataset.screen === 'play' && !e.target.closest('#rows,dialog,input')) e.preventDefault(); }, { passive: false });
-addEventListener('keydown', e => { if (!G || B.dataset.screen !== 'play' || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') toggleLock(); if (e.code === 'KeyE') paintMode(!painting); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) undo(); if (/^Digit[1-6]$/.test(e.code)) shapeTo(+e.code[5] - 1); } keys.add(e.code); });
+addEventListener('keydown', e => { if (!G || B.dataset.screen !== 'play' || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') toggleLock(); if (e.code === 'KeyE') paintMode(!painting); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) undo(); if (/^Digit[1-6]$/.test(e.code)) shapeTo(self.sh - self.sh % 6 + +e.code[5] - 1); } keys.add(e.code); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); ptr.clear(); stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; });
 
-$('shapes').append(...SHAPES.map((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.onclick = () => shapeTo(i); return b; }));
-function setShapeUI() { [...$('shapes').children].forEach((b, i) => b.classList.toggle('on', i === self.sh)); }
+const choice = (i, name, f) => { const b = document.createElement('button'), n = document.createElement('span'); n.textContent = name; b.append(icon(i), n); b.onclick = f; return b; };
+let bodyType = clamp(parseInt(store.get('iro.type')) || 0, 0, TYPES.length - 1), tab = 'pose';
+$('poses').append(...POSES.map((n, i) => choice(i, n, () => shapeTo(self.sh - self.sh % 6 + i)))); for (const id of ['types', 'mytype']) $(id).append(...TYPES.map((t, i) => choice(i * 6, t.name, () => typeTo(i))));
+for (const t of ['pose', 'type']) $('tab-' + t).onclick = () => { tab = t; setShapeUI(); sfx('tap'); };
+function typeTo(i) { bodyType = i; store.set('iro.type', i); if (G && B.dataset.screen === 'play') shapeTo(i * 6 + self.sh % 6); setShapeUI(); sfx('tap'); }
+function setShapeUI() { const mark = (id, k) => [...$(id).children].forEach((b, i) => b.classList.toggle('on', i === k)); mark('poses', self.sh % 6); mark('types', bodyType); mark('mytype', bodyType); $('poses').hidden = tab !== 'pose'; $('types').hidden = tab !== 'type'; $('tab-pose').classList.toggle('on', tab === 'pose'); $('tab-type').classList.toggle('on', tab === 'type'); }
+setShapeUI();
+$('zoom').onclick = () => { G.zoom = !G.zoom; $('zoom').classList.toggle('on', G.zoom); resize(); };
 function shapeTo(i) { if (G?.role !== 'hide' || i === self.sh) return; const lk = self.lk; if (lk) toggleLock(true); self.sh = i; setShapeUI(); sfx('shape'); if (lk) toggleLock(true); }
-const onFloor = () => self.y - world.ground(self.x, self.z, .17, self.y) < .06;
+const me_r = () => G?.role === 'seek' ? .3 : .035, me_s = () => G?.role === 'seek' ? .36 : .07;
+const onFloor = () => self.y - world.ground(self.x, self.z, me_r(), self.y, me_s()) < .012;
 function toggleLock(quiet) {
   if (G?.role !== 'hide') return; if (self.lk) { self.lk = 0; self.vy = 0; } else {
-    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], 1); if (w && (w.dist < .7)) { const k = w.dist - s.half[2] - .006; self.x -= w.nx * k; self.z -= w.nz * k; self.yaw = Math.atan2(w.nx, w.nz); } else if (!onFloor()) return toast('空中では、壁のそばでだけ固まれます'); self.lk = 1; self.vy = 0;
+    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], .3); if (w) { const k = w.dist - s.half[2] - .002; self.x -= w.nx * k; self.z -= w.nz * k; self.yaw = Math.atan2(w.nx, w.nz); } else if (!onFloor()) return toast('空中では、壁のそばでだけ固まれます'); self.lk = 1; self.vy = 0;
   } $('lock').classList.toggle('on', !!self.lk); $('lock').textContent = self.lk ? 'うごく' : 'かたまる'; if (!quiet) sfx('lock');
 }
 function jump() { if (self.lk || !G || G.role === 'seek' && G.phase === 'prep') return; if (onFloor()) { self.vy = 5.9; sfx('jump'); } }
@@ -165,6 +174,7 @@ let cool = 0; function shoot() {
   if (!G || G.role !== 'seek' || G.phase !== 'hunt' || cool > 0) return; if (G.tank < 1) { sfx('empty'); return toast('水がたまるのを待とう', 900); } cool = .4; G.tank--; G.swing = 1; sfx('splash');
   const meshes = [...bodies].filter(([i, b]) => b.role === 'hide' && i !== G.id).map(([, b]) => b.mesh), wallD = (ndc.set(0, 0), ray.setFromCamera(ndc, cam), world.color(ray.ray.origin, ray.ray.direction, RANGE).dist); let hit = null, to = cam.position.clone().addScaledVector(ray.ray.direction, Math.min(wallD, RANGE));
   for (const [x, y] of [[0, 0], [.03, 0], [-.03, 0], [0, .03], [0, -.03]]) { ndc.set(x, y); ray.setFromCamera(ndc, cam); const h = ray.intersectObjects(meshes, false)[0]; if (h && h.distance < RANGE && h.distance < world.color(ray.ray.origin, ray.ray.direction, RANGE).dist + .05) { hit = [...bodies].find(([, b]) => b.mesh === h.object)[0]; to = h.point; break; } }
+  if (!hit) { let best = .16; for (const [i, b] of bodies) if (b.role === 'hide' && i !== G.id) { const d = to.distanceTo(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1], b.cur.z)); if (d < best) { best = d; hit = i; } } }
   G.send({ t: 'shot', to: to.toArray(), hit });
 }
 const hold = (id, f) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); unlock(); f(); });
@@ -181,20 +191,20 @@ function setColor(c, sliders) {
 }
 function keepColor() { const i = recent.indexOf(color); if (i >= 0) return; recent.unshift(color); recent.length = 8; drawRecent(); }
 function drawRecent() { $('recent').replaceChildren(...recent.map(c => { const b = document.createElement('button'); b.style.background = hex(c); b.ariaLabel = `色 ${hex(c)}`; b.onclick = () => { setColor(c, true); setTool('brush'); }; return b; })); }
-for (const i of ['h', 's', 'v']) { $(i).oninput = () => setColor(hsv(+$('h').value, $('s').value / 100, $('v').value / 100)); $(i).onchange = keepColor; } $('r').oninput = () => { radius = $('r').value / 1000; };
+for (const i of ['h', 's', 'v']) { $(i).oninput = () => setColor(hsv(+$('h').value, $('s').value / 100, $('v').value / 100)); $(i).onchange = keepColor; } $('r').oninput = () => { radius = $('r').value / 10000; };
 $('t-brush').onclick = () => setTool('brush'); $('t-pick').onclick = () => setTool('pick'); $('t-fill').onclick = () => { const b = bodies.get(G.id); b.snapshot(); const op = [++G.stroke, color]; b.apply(op); pend.push(op); sfx('splash', .5); };
 drawRecent(); setColor(recent[0], true); setTool('brush');
 
 // ---- 毎フレーム ----
 function move(dt) {
   let x = stick.x, y = stick.y; if (keys.has('KeyW') || keys.has('ArrowUp')) y--; if (keys.has('KeyS') || keys.has('ArrowDown')) y++; if (keys.has('KeyA') || keys.has('ArrowLeft')) x--; if (keys.has('KeyD') || keys.has('ArrowRight')) x++; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (keys.has('Space')) jump();
-  const S = G.role === 'seek'; if (S) { self.yaw = view.yaw; self.pitch = view.pitch; } if (self.lk || S && G.phase === 'prep') return 0; const v = S ? 4.3 : 3.7, s = Math.sin(view.yaw), c = Math.cos(view.yaw), mx = -y * s - x * c, mz = -y * c + x * s;
-  self.x += mx * v * dt; self.z += mz * v * dt; world.push(self, .17, .6); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
-  self.vy -= 17 * dt; self.y += self.vy * dt; const g = world.ground(self.x, self.z, .17, self.y - Math.min(0, self.vy * dt)); if (self.y <= g || self.vy <= 0 && self.y - g < .1) { self.y = g; self.vy = 0; } return l * v;
+  const S = G.role === 'seek'; if (S) { self.yaw = view.yaw; self.pitch = view.pitch; } if (self.lk || S && G.phase === 'prep') return 0; const v = S ? 4 : 2.3, s = Math.sin(view.yaw), c = Math.cos(view.yaw), mx = -y * s - x * c, mz = -y * c + x * s;
+  self.x += mx * v * dt; self.z += mz * v * dt; world.push(self, me_r(), S ? 1 : .12, me_s()); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
+  self.vy -= 17 * dt; self.y += self.vy * dt; const g = world.ground(self.x, self.z, me_r(), self.y - Math.min(0, self.vy * dt), me_s()); if (self.y <= g || self.vy <= 0 && self.y - g < .03) { self.y = g; self.vy = 0; } return l * v;
 }
 function orbit(t, h) {
-  const p = clamp(view.pitch, -.35, 1.35), d = V(-Math.sin(view.yaw) * Math.cos(p), Math.sin(p), -Math.cos(view.yaw) * Math.cos(p)); const up = innerWidth < innerHeight; const o = V(t.x, t.y + h, t.z), D = Math.max(.4, world.cast(o, d, view.dist + .15) - .15);
-  cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.12, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .12, world.W / 2 - .12); cam.position.z = clamp(cam.position.z, -world.D / 2 + .12, world.D / 2 - .12);
+  const p = clamp(view.pitch, -.35, 1.35), d = V(-Math.sin(view.yaw) * Math.cos(p), Math.sin(p), -Math.cos(view.yaw) * Math.cos(p)); const up = innerWidth < innerHeight; const o = V(t.x, t.y + h, t.z), D = Math.max(.08, world.cast(o, d, view.dist + .03) - .03);
+  cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
   cam.lookAt(o); if (up) { cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .15, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
 }
 let prev = performance.now(), sent = 0, fit = 0, frame = 0, slow = 0, tickS = -1;
@@ -208,12 +218,12 @@ function play(dt, now) {
   if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
-    b.setShape(b.cur.sh); b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .12 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
+    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .035, b.cur.y) : 0; b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); b.root.position.set(b.cur.x, b.cur.y + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
   if (G.phase === 'result') { if (innerWidth < innerHeight) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .17, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset(); tour(dt); } else if (G.role === 'seek') { if (cam.view?.enabled) cam.clearViewOffset(); cam.position.set(self.x, self.y + .95, self.z); cam.rotation.set(view.pitch, view.yaw + Math.PI, 0, 'YXZ'); G.tank = Math.min(6, G.tank + (G.phase === 'hunt' ? dt / 2.5 : 0)); G.swing = Math.max(0, (G.swing || 0) - dt * 4); ladle.visible = G.phase === 'hunt'; ladle.position.set(cam.aspect < 1 ? -.02 : .24, cam.aspect < 1 ? -.34 : -.25, -.62); ladle.rotation.x = -Math.sin(G.swing * Math.PI) * 1.1; drawTank(); }
-  else if (G.role === 'hide') { orbit(self, SHAPES[self.sh].half[1] + (painting ? 0 : .12)); if (frame % 3 === 0 && me) { fit += (blend(world, me, me.cur, cam.position, 4) - fit) * .08; $('meter').querySelector('b').style.width = fit + '%'; $('meter').querySelector('em').textContent = Math.round(fit); } }
-  else { let w = bodies.get(G.watch); if (!w || w.role === 'ghost') { const n = G.ps.find(p => p.id !== G.id && (p.role === 'seek' || p.role === 'hide')); G.watch = n?.id; w = bodies.get(G.watch); } if (w) { orbit(w.cur, .5); $('watch').textContent = `${nameOf(G.watch)} を観戦中`; } }
+  else if (G.role === 'hide') { orbit(self, SHAPES[self.sh].half[1] + (painting ? 0 : .03)); if (frame % 3 === 0 && me) { fit += (blend(world, me, me.cur, cam.position, 4) - fit) * .08; $('meter').querySelector('b').style.width = fit + '%'; $('meter').querySelector('em').textContent = Math.round(fit); } }
+  else { let w = bodies.get(G.watch); if (!w || w.role === 'ghost') { const n = G.ps.find(p => p.id !== G.id && (p.role === 'seek' || p.role === 'hide')); G.watch = n?.id; w = bodies.get(G.watch); } if (w) { orbit(w.cur, w.role === 'seek' ? .7 : .09); $('watch').textContent = `${nameOf(G.watch)} を観戦中`; } }
   const s = Math.max(0, Math.ceil((G.end - Date.now()) / 1000)); if (s !== tickS) { tickS = s; $('time').textContent = $('blindt').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('phase').textContent = { prep: '準備', hunt: 'さがす時間', result: '結果発表' }[G.phase] || ''; $('clock').classList.toggle('hurry', s <= 10); if (s && s <= 5 && G.phase !== 'result') sfx('tick'); }
 }
 let tk = -1; function drawTank() { const n = Math.floor(G.tank); if (n === tk) return; tk = n; $('tank').innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join(''); }
@@ -222,8 +232,9 @@ let tk = -1; function drawTank() { const n = Math.floor(G.tank); if (n === tk) r
 let demo = [];
 function titleScene() {
   if (cam.view?.enabled) cam.clearViewOffset(); ladle.visible = false; loadWorld('sento'); for (const b of demo) b.dispose(); demo = [];
-  [[-4.55, -.42, 1, 1.35, 1], [-4.4, .4, 0, 1.75, 1], [-5.1, .05, 4, 1.57, 0], [-5.6, -.75, 2, 1.4, 0]].forEach(([x, z, sh, yaw, half], i) => { const b = new Body(); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.position.set(x, 0, z); b.root.rotation.y = yaw; const c = V(-3, .7, 0), st = { x, y: 0, z, yaw, sh }, d = V(0, 0, 0); b.half = half;
-    const dd = b.px, eye = c; import('./body.js').then(({ facing }) => { for (const { p, l } of facing(st, eye, 700)) { if (half && l[0] > 0) continue; d.copy(p).sub(eye).normalize(); const q = world.color(p.clone().addScaledVector(d, .02), d).rgb; b.apply([1, sh, ...l.map(v => Math.round(v * 1000)), 34, q[0] << 16 | q[1] << 8 | q[2]]); } }); demo.push(b); });
+  // 見出し用に4.5倍の大きさで置く
+  [[-4.6, -.42, 7, 1.4, 1], [-4.4, .03, 0, 1.6, 1], [-4.6, .47, 20, 1.75, 1], [-5.5, -.24, 24, 1.5, 0], [-5.6, .28, 14, 1.6, 0]].forEach(([x, z, sh, yaw, half]) => { const b = new Body(), k = 4.5, eye = V(-2.9, .7, 0), d = V(0, 0, 0); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.scale.setScalar(k); b.root.position.set(x, 0, z); b.root.rotation.y = yaw;
+    for (const { p, l } of facing({ x, y: 0, z, yaw, sh, k }, eye, 700)) { if (half && l[0] > 0) continue; d.copy(p).sub(eye).normalize(); const q = world.color(p.clone().addScaledVector(d, .01), d).rgb; b.apply([1, sh, ...l.map(v => Math.round(v * 10000)), 70, q[0] << 16 | q[1] << 8 | q[2]]); } demo.push(b); });
 }
 function idle(now) { const t = now / 9000; if (B.dataset.screen === 'lobby') { for (const b of demo) b.root.visible = false; cam.position.set(Math.sin(t) * 7, 5, Math.cos(t) * 6); cam.lookAt(0, .5, 0); if (G && world.def.id !== mapById(G.set.map).id) loadWorld(G.set.map); return; } for (const b of demo) { b.root.visible = true; b.update(.016, 0); } const tall = innerWidth < innerHeight; cam.position.set((tall ? -2.75 : -3) + Math.sin(t) * .12, .75, Math.cos(t) * .15); cam.lookAt(-5, tall ? -.36 : .3, tall ? 0 : -.5); }
 

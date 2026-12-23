@@ -1,7 +1,7 @@
 // 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
 import * as THREE from '../vendor/three.module.min.js';
 import { World } from './world.js';
-import { Body, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
+import { Body, reach, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
 import { MAPS, mapById } from './maps/index.js';
 import { Host, RANGE } from './host.js';
 import * as net from './net.js';
@@ -163,13 +163,16 @@ $('zoom').onclick = () => { G.zoom = !G.zoom; $('zoom').classList.toggle('on', G
 function shapeTo(i) { if (G?.role !== 'hide' || i === self.sh) return; const lk = self.lk; if (lk) toggleLock(true); self.sh = i; setShapeUI(); sfx('shape'); if (lk) toggleLock(true); }
 const me_r = () => G?.role === 'seek' ? .3 : .038, me_s = () => G?.role === 'seek' ? .36 : .07;
 const onFloor = () => self.y - world.ground(self.x, self.z, me_r(), self.y, me_s()) < .012;
+const fit = (x, z) => reach(self.sh, self.yaw, x, z);
+/** 壁 w に、いまの向きとポーズの外形でぴったりつける */
+function hug(w) { const k = w.dist - Math.max(.004, self.fit(-w.nx, -w.nz) + .002); self.x -= w.nx * k; self.z -= w.nz * k; const X = self.x, Z = self.z; if (!world.place(self, .038, .15, .07)) { self.x = X; self.z = Z; } }
+function turn(a) { const w = world.wall(self, SHAPES[self.sh].half[1], .12), on = w && w.dist - self.fit(-w.nx, -w.nz) < .012; self.yaw += a; self.turned = true; if (on) hug(w); }
 function toggleLock(quiet) {
   if (G?.role !== 'hide') return; if (self.lk) { self.lk = 0; self.vy = 0; } else {
     const floor = onFloor(); if (floor) world.settle(self, me_r(), .15, me_s());
-    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], .3), k = w ? w.dist - s.half[2] - .002 : 0, x = self.x - (w?.nx || 0) * k, z = self.z - (w?.nz || 0) * k;
-    if (!w && !floor) return toast('空中では、壁のそばでだけ固まれます');
-    // 台の上では、壁に寄ると足場がなくなる場合だけ、その場で固まる
-    if (w && !(floor && k > 0 && world.ground(x, z, .012, self.y) < self.y - .012)) { self.x = x; self.z = z; self.yaw = Math.atan2(w.nx, w.nz); }
+    const s = SHAPES[self.sh], w = world.wall(self, s.half[1], .3); if (!w && !floor) return toast('空中では、壁のそばでだけ固まれます');
+    // 壁のそばなら背中をつける。自分で向きを変えてあれば、その向きのままくっつく
+    if (w) { const old = { ...self }; if (!self.turned) self.yaw = Math.atan2(w.nx, w.nz); hug(w); if (floor && world.ground(self.x, self.z, .012, self.y) < self.y - .012) Object.assign(self, old); } // 寄ると足場がなくなるなら、その場で固まる
     self.lk = 1; self.vy = 0;
   } $('lock').classList.toggle('on', !!self.lk); $('lock').textContent = self.lk ? 'うごく' : 'かたまる'; if (!quiet) sfx('lock');
 }
@@ -185,7 +188,7 @@ let cool = 0; function shoot() {
 }
 const hold = (id, f) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); unlock(); f(); });
 hold('jump', jump); hold('jump2', jump); hold('shot', shoot); $('lock').onclick = () => toggleLock(); $('paint').onclick = () => { paintMode(true); sfx('tap'); }; $('done').onclick = () => paintMode(false); $('undo').onclick = undo;
-$('turnl').onclick = () => { self.yaw += Math.PI / 12; }; $('turnr').onclick = () => { self.yaw -= Math.PI / 12; }; $('whistle').onclick = () => G.send({ t: 'whistle' });
+$('turnl').onclick = () => turn(Math.PI / 12); $('turnr').onclick = () => turn(-Math.PI / 12); $('whistle').onclick = () => G.send({ t: 'whistle' });
 
 // 絵の具
 const recent = [0xe9f4f0, 0x8fd3d0, 0xfff3dc, 0xc98b56, 0xe2564a, 0xffce3d, 0x2d4f86, 0x8a84a3]; const hex = c => '#' + c.toString(16).padStart(6, '0');
@@ -206,13 +209,13 @@ drawRecent(); setColor(recent[0], true); setTool('brush');
 function move(dt) {
   let x = stick.x, y = stick.y; if (keys.has('KeyW') || keys.has('ArrowUp')) y--; if (keys.has('KeyS') || keys.has('ArrowDown')) y++; if (keys.has('KeyA') || keys.has('ArrowLeft')) x--; if (keys.has('KeyD') || keys.has('ArrowRight')) x++; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (keys.has('Space')) jump();
   const S = G.role === 'seek'; if (S) { self.yaw = view.yaw; self.pitch = view.pitch; } if (self.lk || S && G.phase === 'prep') return 0; const v = S ? 4 : 2.3, s = Math.sin(view.yaw), c = Math.cos(view.yaw), mx = -y * s - x * c, mz = -y * c + x * s;
-  world.move(self, mx * v * dt, mz * v * dt, dt, me_r(), S ? 1 : .15, me_s()); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
-  return l * v;
+  const X = self.x, Z = self.z; self.fit = S ? null : fit; world.move(self, mx * v * dt, mz * v * dt, dt, me_r(), S ? 1 : .15, me_s()); if (!S && l > .12) { self.turned = false; const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
+  return Math.min(l * v, Math.hypot(self.x - X, self.z - Z) / (dt || 1)); // 壁に押しつけている間は足ぶみしない
 }
 let panel = innerHeight;
 function orbit(t, h) {
-  const up = innerWidth < innerHeight, o = V(t.x, t.y + h, t.z), { d, D } = world.boom(o, view.yaw, clamp(view.pitch, -.35, 1.35), view.dist);
-  cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
+  const up = innerWidth < innerHeight, o = V(t.x, t.y + h, t.z), { o: eye, d, D } = world.boom(o, view.yaw, clamp(view.pitch, -.35, 1.35), view.dist);
+  cam.position.copy(eye).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
   cam.lookAt(o); if (up) {
     if (frame % 15 === 0) panel = [painting ? 'palette' : 'shapes', 'ghost'].map(i => $(i).getBoundingClientRect()).find(r => r.height)?.top || innerHeight;
     if (cam.view?.enabled) cam.clearViewOffset(); cam.updateMatrixWorld(); const H = innerHeight, at = y => (1 - V(t.x, y, t.z).project(cam).y) / 2 * H; // 足もとと頭の、ずらす前の画面での高さ
@@ -231,7 +234,11 @@ function play(dt, now) {
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
     b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, .038, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (b.air > .02) { b.low = 0; b.at = ''; } else if (at !== b.at && (frame + b.slot) % 4 === 0) { b.at = at; b.low = clamp(world.sink(b.cur, b.cur.yaw, b.cur.sh % 6), -.02, .1); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); }
-    b.root.position.set(b.cur.x, b.cur.y - (b.sink || 0) + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
+    if (b.role === 'hide' && G.phase !== 'result') { // 止まったら、触れている壁の凹凸に体を寄せる
+      const at = `${Math.round(b.cur.x * 1e3)},${Math.round(b.cur.y * 1e3)},${Math.round(b.cur.z * 1e3)},${b.cur.sh},${Math.round(b.cur.yaw * 40)}`; if (at !== b.rest) { b.rest = at; b.still = 0; b.to2 = null; } else if (b.still !== -1 && (b.still += dt) > .15) { b.still = -1; const P = SHAPES[b.cur.sh].pos, c = Math.cos(b.cur.yaw), q = Math.sin(b.cur.yaw), W = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { W[i] = P[i] * c + P[i + 2] * q + b.cur.x; W[i + 1] = P[i + 1] + b.cur.y - (b.low || 0); W[i + 2] = P[i + 2] * c - P[i] * q + b.cur.z; } b.to2 = world.lean(b.cur, W); }
+      b.lean ||= { x: 0, z: 0 }; const k = Math.min(1, dt * 14); b.lean.x += ((b.to2?.x || 0) - b.lean.x) * k; b.lean.z += ((b.to2?.z || 0) - b.lean.z) * k;
+    }
+    b.root.position.set(b.cur.x + (b.lean?.x || 0), b.cur.y - (b.sink || 0) + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z + (b.lean?.z || 0)); b.root.rotation.y = b.cur.yaw; b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
   document.body.classList.toggle('tight', G.role === 'hide' && !!me?.tight);

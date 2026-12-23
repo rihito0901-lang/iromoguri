@@ -56,6 +56,11 @@ export const SHAPES = TYPES.flatMap(t => POSES.map((_, i) => {
   })();
   for (const k of ['pos', 'nor', 'half']) Object.defineProperty(s, k, { get: () => make()[k] }); return s;
 }));
+/** 体の外形。世界の向き (x, z) へ、体の中心からどこまで出ているか(m) */
+export function reach(i, yaw, x, z) {
+  const s = SHAPES[i]; if (!s.out) { const P = s.pos; s.out = Array.from({ length: 72 }, (_, k) => { const c = Math.cos(k * Math.PI / 36), q = Math.sin(k * Math.PI / 36); let m = -9; for (let n = 0; n < P.length; n += 3) m = Math.max(m, P[n] * c + P[n + 2] * q); return m; }); }
+  const c = Math.cos(yaw), q = Math.sin(yaw), a = (Math.atan2(x * q + z * c, x * c - z * q) / Math.PI * 36 + 72) % 72, k = Math.floor(a); return s.out[k] + (s.out[(k + 1) % 72] - s.out[k]) * (a - k);
+}
 /** 正面から見た影絵のボタン画像 */
 export function icon(i, size = 72) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 6; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';

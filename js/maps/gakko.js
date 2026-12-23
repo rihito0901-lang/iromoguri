@@ -12,7 +12,7 @@ export default {
       books = [5, 6, 7].map(seed => P('books', ['#4a2f26', '#c8503f', '#3f7f8f', '#e6b84e', '#5c8a57', '#7a5a94', '#e9dcc0'], { seed, size: .9 })), shelf = P('planks', ['#a8693f', '#9e6139'], { size: 1 }), cubby = P('locker', ['#b98a58', '#8a5f3a', '#7f5633', '#95683f'], { size: 1.2 }), rug = P('check', ['#d9654f', '#fff4d8'], { size: 1.2 }), mat = P('flat', ['#5c86c2']), matEdge = P('flat', ['#f4f0e4']), vault = P('planks', ['#f0d9ae', '#e9cf9f'], { size: 1, n: 4 }), cone = P('flat', ['#f2803a']), white = P('flat', ['#f7f5ec']), paint = ['#d9483b', '#f2c53d', '#3f8f6f', '#3d6fb5', '#8a5aa8'].map(c => P('flat', [c])), dots = P('dots', ['#fff4d8', '#4a86b8'], { size: .8 }), net = P('tiles', ['#6d7f86', '#dfe5d8'], { size: .8, n: 8 });
     b.room(hall, wall, 4, trim, [[-14, 5.9], [-14, -5.9], [14, 5.9], [14, -5.9], [-7, 10], [7, 10], [-7, -10], [7, -10]]);
     // 部屋の床と、ろうかとの仕切り(すき間が出入口)
-    for (const [x, z, m] of [[-7.1, 6.1, wood], [-7.1, -6.1, rug], [7.1, -6.1, wood]]) b.box(x, 0, z, 13.6, .03, 7.6, m, { shadow: false });
+    for (const [x, z, m] of [[-7, 6.05, wood], [-7, -6.05, rug], [7, -6.05, wood]]) b.box(x, 0, z, 14, .03, 7.9, m, { shadow: false });
     for (const s of [-1, 1]) for (const [x, w] of [[-12.6, 2.8], [-7, 5], [-1.35, 2.9], [1.5, 2.8], [7, 5], [12.6, 2.8]]) { b.box(x, 0, s * 2.1, w, 1.1, .2, low); b.box(x, 1.1, s * 2.1, w, .08, .3, trim); b.box(x, 1.18, s * 2.1, w, 1.7, .16, pane); b.box(x, 2.88, s * 2.1, w, .3, .24, trim); }
     for (const s of [-1, 1]) { b.box(.1, 0, s * 6.05, .24, 3.2, 7.9, wall); b.box(.1, 0, s * 2.1, .36, 3.24, .36, trim); b.box(.1, 0, s * 9.9, .36, 3.24, .2, trim); }
     // 教室(北西): 黒板、教卓、机といす

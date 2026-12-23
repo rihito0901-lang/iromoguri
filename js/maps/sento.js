@@ -15,9 +15,9 @@ export default {
     // 脱衣所の床(東側)と仕切り
     b.box(8.5, 0, 0, 9, .06, 20, wood, { shadow: false });
     b.box(4, 0, -6.6, .4, 3, 6.8, white); b.box(4, 0, 6.6, .4, 3, 6.8, white); b.box(4, 2.5, 0, .3, .5, 6.4, dark);
-    for (const z of [-2.1, 0, 2.1]) b.box(4, 1.75, z, .06, .8, 1.9, noren, { solid: false });
+    for (const z of [-2.1, 0, 2.1]) b.box(4, 1.75, z, .06, .8, 1.9, noren);
     // 壁画と大きな湯船
-    b.box(-12.92, 1.2, 0, .12, 2.8, 5.6, mural, { solid: false });
+    b.box(-12.92, 1.2, 0, .12, 2.8, 5.6, mural);
     for (const [z, w, m] of [[-5.4, 5.6, water], [5.4, 5.6, herb]]) {
       b.box(-10.4, 0, z - w / 2, 5, .7, .4, white); b.box(-10.4, 0, z + w / 2, 5, .7, .4, white); b.box(-7.9, 0, z, .4, .7, w + .4, white);
       b.box(-10.4, 0, z, 4.8, .34, w - .4, m, { shadow: false });
@@ -28,7 +28,7 @@ export default {
     // 洗い場
     for (const z of [-7.4, 7.4]) {
       b.box(-1.6, 0, z, 6, 1.5, .5, white); b.box(-1.6, 1.5, z, 6, .12, .7, red);
-      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { b.box(-3.9 + i * 1.5, .7, z + s * .27, .8, .7, .05, mirror, { solid: false }); b.cyl(-3.9 + i * 1.5, 0, z + s * 1, .22, .3, i % 2 ? yellow : pink, { top: .19 }); }
+      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { b.box(-3.9 + i * 1.5, .7, z + s * .27, .8, .7, .05, mirror); b.cyl(-3.9 + i * 1.5, 0, z + s * 1, .22, .3, i % 2 ? yellow : pink, { top: .19 }); }
     }
     b.box(-.8, 0, 0, 3.4, 1.1, .5, white); b.box(-.8, 1.1, 0, 3.4, .1, .7, navy);
     // 桶の山と長いす
@@ -40,8 +40,8 @@ export default {
     b.box(6, .06, -9.4, 3, .5, .9, mat); b.box(6, .06, 9.4, 3, .5, .9, mat); b.box(10.4, .06, -9.4, 2, .5, .9, mat);
     b.box(11.4, .06, 0, 1.2, 1.2, 3.2, stripe); b.box(11.4, 1.26, 0, 1.4, .1, 3.4, dark);
     b.box(8, .06, 0, 1.8, .4, 1.8, mat); for (const z of [-2.8, 2.8]) b.cyl(10.4, .06, z, .32, .8, stripe);
-    for (const [x, z] of [[10.8, 9.3], [11.9, 9.3]]) { b.box(x, .06, z, .9, 1.9, .9, red); b.box(x, .9, z - .47, .7, .7, .05, mirror, { solid: false }); }
-    b.box(12.92, .1, 0, .1, 2.6, 2.2, noren, { solid: false });
+    for (const [x, z] of [[10.8, 9.3], [11.9, 9.3]]) { b.box(x, .06, z, .9, 1.9, .9, red); b.box(x, .9, z - .47, .7, .7, .05, mirror); }
+    b.box(12.92, .1, 0, .1, 2.6, 2.2, noren);
     b.lamp(-7, 3.6, 0, 0xffe2b8, 14, 14); b.lamp(8.5, 3.6, 0, 0xffd9a8, 14, 14);
     b.spawn('seek', 9.6, -1.6); b.spawn('seek', 9.6, 1.6); b.spawn('seek', 6.4, 0);
     for (const [x, z] of [[-6, 0], [0, -4], [0, 4], [-2.6, 2], [-2.6, -2], [6, 3], [6, -3], [2, 0]]) b.spawn('hide', x, z);

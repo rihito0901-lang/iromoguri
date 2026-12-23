@@ -201,11 +201,11 @@ drawRecent(); setColor(recent[0], true); setTool('brush');
 function move(dt) {
   let x = stick.x, y = stick.y; if (keys.has('KeyW') || keys.has('ArrowUp')) y--; if (keys.has('KeyS') || keys.has('ArrowDown')) y++; if (keys.has('KeyA') || keys.has('ArrowLeft')) x--; if (keys.has('KeyD') || keys.has('ArrowRight')) x++; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (keys.has('Space')) jump();
   const S = G.role === 'seek'; if (S) { self.yaw = view.yaw; self.pitch = view.pitch; } if (self.lk || S && G.phase === 'prep') return 0; const v = S ? 4 : 2.3, s = Math.sin(view.yaw), c = Math.cos(view.yaw), mx = -y * s - x * c, mz = -y * c + x * s;
-  self.x += mx * v * dt; self.z += mz * v * dt; world.push(self, me_r(), S ? 1 : .12, me_s()); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
-  self.vy -= 17 * dt; self.y += self.vy * dt; const g = world.ground(self.x, self.z, me_r(), self.y - Math.min(0, self.vy * dt), me_s()); if (self.y <= g || self.vy <= 0 && self.y - g < .03) { self.y = g; self.vy = 0; } return l * v;
+  world.move(self, mx * v * dt, mz * v * dt, dt, me_r(), S ? 1 : .15, me_s()); if (!S && l > .12) { const a = Math.atan2(mx, mz); self.yaw += Math.atan2(Math.sin(a - self.yaw), Math.cos(a - self.yaw)) * Math.min(1, dt * 12); }
+  return l * v;
 }
 function orbit(t, h) {
-  const p = clamp(view.pitch, -.35, 1.35), d = V(-Math.sin(view.yaw) * Math.cos(p), Math.sin(p), -Math.cos(view.yaw) * Math.cos(p)); const up = innerWidth < innerHeight; const o = V(t.x, t.y + h, t.z), D = Math.max(.08, world.cast(o, d, view.dist + .03) - .03);
+  const up = innerWidth < innerHeight, o = V(t.x, t.y + h, t.z), { d, D } = world.boom(o, view.yaw, clamp(view.pitch, -.35, 1.35), view.dist);
   cam.position.copy(o).addScaledVector(d, D); cam.position.y = Math.max(.02, cam.position.y); cam.position.x = clamp(cam.position.x, -world.W / 2 + .03, world.W / 2 - .03); cam.position.z = clamp(cam.position.z, -world.D / 2 + .03, world.D / 2 - .03);
   cam.lookAt(o); if (up) { cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .15, innerWidth, innerHeight); } else if (cam.view?.enabled) cam.clearViewOffset();
 }

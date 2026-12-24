@@ -8,7 +8,9 @@ const PARTS = [
   { id: 'head', rect: [0, 0, 240, 120], nu: 28, nv: 18 }, { id: 'torso', rect: [240, 0, 240, 120], nu: 32, nv: 18 },
   ...[['arm', 1], ['arm', -1], ['leg', 1], ['leg', -1]].map(([id, side], i) => ({ id, side, rect: [i * 120, 120, 120, 120], nu: 14, nv: 16 })),
 ];
-const K = .22; // 下の寸法にかける倍率。ふつう体型で身長およそ13cm
+const K = .33; // 下の寸法にかける倍率。ふつう体型で身長およそ19cm
+/** かくれる人の当たり判定(m)。WIDE = 半径のめやす、TALL = 高さ、STEP = 登れる段 */
+export const WIDE = .057, TALL = .225, STEP = .1;
 // 体型。tall = 縦の伸び、top/bottom = 胴の上下の半分の幅、deep = 厚みの半分、n = 角ばり具合(2で丸)
 export const TYPES = [
   { name: 'ふつう', tall: 1, top: .085, bottom: .066, deep: .036, n: 4, head: .066, hn: 2, arm: .022, leg: .029 },
@@ -34,7 +36,7 @@ function partPoint(s, part, u, v) {
     const L = s[part.id].map(([x, h, z]) => [x * part.side, h, z]), g = (1 - Math.cos(f)) / 2, m = 1 - g, P = i => m * m * L[0][i] + 2 * m * g * L[1][i] + g * g * L[2][i], T = unit([0, 1, 2].map(i => 2 * m * (L[1][i] - L[0][i]) + 2 * g * (L[2][i] - L[1][i]) + 1e-6));
     const n = unit(cross(part.id === 'leg' ? [1, .02, .03] : [.05, .3, 1], T)), b = cross(T, n), rad = t[part.id] * Math.sqrt(Math.max(0, 1 - Math.abs(2 * g - 1) ** 10)); p = [0, 1, 2].map(i => P(i) + (n[i] * c - b[i] * q) * rad);
   }
-  p = s.lie ? [p[0], p[2], .3 * t.tall - p[1]] : p; return [p[0] * K, p[1] * K + s.dy, p[2] * K];
+  p = s.lie ? [p[0], p[2], .3 * t.tall - p[1]] : p; return [p[0] * K, p[1] * K + s.dy, p[2] * K + s.dz];
 }
 const grid = (nu, nv, f) => { for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) f(i / (nu - 1), j / (nv - 1), i, j); };
 // 格子の面の向きから法線を求める
@@ -49,7 +51,8 @@ for (const p of PARTS) {
 }
 /** 形の番号 = 体型 * 6 + ポーズ。重い計算は初めて使うときに行う */
 export const SHAPES = TYPES.flatMap(t => POSES.map((_, i) => {
-  const s = build(t, i); let made; const make = () => made ||= (() => {
+  const s = build(t, i); s.dz = i < 3 ? -t.deep * K : 0; let made; // 胴の真ん中を軸に回るよう、前後の位置をそろえる
+  const make = () => made ||= (() => {
     s.dy = 0; const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const p of PARTS) grid(p.nu, p.nv, (u, v) => partPoint(s, p, u, v).forEach((n, i) => { lo[i] = Math.min(lo[i], n); hi[i] = Math.max(hi[i], n); })); s.dy = -lo[1];
     const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
     for (const p of PARTS) { grid(p.nu, p.nv, (u, v, i, j) => pos.set(partPoint(s, p, u, v), (p.start + j * p.nu + i) * 3)); gridNormals(pos, p.nu, p.nv, (i, j) => p.start + j * p.nu + i).forEach((n, k) => nor.set(n, (p.start + k) * 3)); }
@@ -64,11 +67,11 @@ export function reach(i, yaw, x, z) {
 }
 /** 正面から見た影絵のボタン画像 */
 export function icon(i, size = 72) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 6; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
+  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 4; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
   g.beginPath(); for (let n = 0; n < index.length; n += 3) { for (let m = 0; m < 3; m++) { const q = index[n + m] * 3, x = size / 2 + (lie ? P[q + 2] : P[q]) * k, y = lie ? size / 2 + P[q] * k : size * .95 - P[q + 1] * k; m ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); } g.fill('nonzero'); g.stroke(); return c;
 }
-const CUBE = .008, cube = (a, b, c) => (a + 50) * 1e4 + (b + 50) * 100 + c + 50;
-export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか。塗るときに近くの粒だけ見られるよう、8mmのます目にも分けておく
+const CUBE = .012, cube = (a, b, c) => (a + 50) * 1e4 + (b + 50) * 100 + c + 50;
+export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか。塗るときに近くの粒だけ見られるよう、12mmのます目にも分けておく
   if (!s.tex) {
     const X = s.tex = new Float32Array(TW * TH * 3), N = s.tn = new Float32Array(TW * TH * 3);
     for (const p of PARTS) {
@@ -86,17 +89,21 @@ const M = c => new THREE.MeshLambertMaterial({ color: c });
 const hatMat = M(0xffd23e), bandMat = M(0x2b6fd6);
 const spot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(30,15,40,.55)'); r.addColorStop(1, 'rgba(30,15,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); })(), spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
+const Y = new THREE.Vector3(0, 1, 0), turnQ = new THREE.Quaternion();
+/** まっすぐ上を up へ傾ける回転 */
+export const tilt = up => new THREE.Quaternion().setFromUnitVectors(Y, up);
+
 export class Body {
   constructor() {
     this.root = new THREE.Group(); const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(SHAPES[0].pos.slice(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(SHAPES[0].nor.slice(), 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .06, 0), .16);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .09, 0), .24);
     this.px = new Uint8Array(TW * TH * 4); this.tex = new THREE.DataTexture(this.px, TW, TH); this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.wrapS = THREE.RepeatWrapping;
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.tex })); this.mesh.receiveShadow = true; this.mesh.userData.body = this; this.root.add(this.mesh);
     this.spot = new THREE.Mesh(spotGeo, spot); this.spot.position.y = .0015; this.root.add(this.spot);
     this.hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(.2, .25, .2, 18), hatMat), brim = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .05, 18), bandMat); top.position.y = .12; this.hat.add(top, brim); this.hat.visible = false; this.hat.scale.setScalar(.3 * K); this.root.add(this.hat);
-    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.flat = 0; this.face = null; this.reset();
+    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.flat = 0; this.face = null; this.up = new THREE.Vector3(0, 1, 0); this.reset();
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
@@ -109,7 +116,7 @@ export class Body {
     for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let d = lo[2]; d <= hi[2]; d++) for (const i of s.cubes.get(cube(a, b, d)) || []) {
       const e = t[i] - x, f = t[i + 1] - y, g = t[i + 2] - z, k = uu ? Math.max(0, Math.min(1, (e * ux + f * uy + g * uz) / uu)) : 0, q = (e - k * ux) ** 2 + (f - k * uy) ** 2 + (g - k * uz) ** 2; if (q > r2) continue; hit.push(i); far.push(q); if (q < best) { best = q; near = i; }
     }
-    const thin = r < .0025; // 細い線は、ふちまでしっかり塗る
+    const thin = r < .0038; // 細い線は、ふちまでしっかり塗る
     hit.forEach((i, h) => { if (n[i] * n[near] + n[i + 1] * n[near + 1] + n[i + 2] * n[near + 2] <= -.25) return; // 裏側へは抜けない。ふちは少しだけ混ぜてなめらかにする
       const k = i / 3 * 4, m = Math.min(1, (1 - Math.sqrt(far[h] / r2)) * (thin ? 3 : 6) + (thin ? .4 : .15)); p[k] = Math.round(p[k] + (A - p[k]) * m); p[k + 1] = Math.round(p[k + 1] + (B - p[k + 1]) * m); p[k + 2] = Math.round(p[k + 2] + (C - p[k + 2]) * m); });
     this.tex.needsUpdate = true;
@@ -120,19 +127,21 @@ export class Body {
     const s = this.snaps.pop(); if (s) { this.px.set(s); this.tex.needsUpdate = true; } else { this.flood(this.base); for (const o of this.ops) this.draw(o); } return true;
   }
   setShape(i) { if (i === this.shape || !SHAPES[i]) return; this.from = this.shape; this.shape = i; this.t = 0; }
-  setSeeker(v) { this.root.scale.setScalar(v ? 6.8 : 1); this.hat.visible = v; if (v && !this.pail) { this.pail = bucket(); this.pail.scale.setScalar(.17); this.root.add(this.pail); this.placed = false; } if (this.pail) this.pail.visible = v; }
+  setSeeker(v) { this.root.scale.setScalar(v ? 4.55 : 1); this.hat.visible = v; if (v && !this.pail) { this.pail = bucket(); this.pail.scale.setScalar(.255); this.root.add(this.pail); this.placed = false; } if (this.pail) this.pail.visible = v; }
   /** 固まっている間、体の光の当たり方をまわりの面にそろえる。n = 触れている壁や床の向き(世界の x, y, z)、yaw = 体の向き。low より下は、うしろに床が見えるので床にそろえる */
-  blendInto(n, yaw, low = 0) { this.low = low; const c = Math.cos(yaw), q = Math.sin(yaw); this.face = [n[0] * c - n[2] * q, n[1], n[0] * q + n[2] * c]; this.placed = false; }
+  blendInto(n, yaw, low = 0) { this.low = low; n = new THREE.Vector3(...n).applyQuaternion(tilt(this.up).invert()).toArray(); const c = Math.cos(yaw), q = Math.sin(yaw); this.face = [n[0] * c - n[2] * q, n[1], n[0] * q + n[2] * c]; this.placed = false; }
+  /** 体の向き。斜面では、足もとの面の向き up に合わせて傾ける */
+  stand(yaw) { this.root.quaternion.copy(tilt(this.up)).multiply(turnQ.setFromAxisAngle(Y, yaw)); }
   update(dt, speed = 0) {
     const goal = this.locked && this.face ? 1 : 0, still = this.flat === goal; this.flat = goal > this.flat ? Math.min(1, this.flat + dt * 4) : Math.max(goal, this.flat - dt * 8);
-    const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 6;
+    const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 4;
     if (this.t < 1 || !this.placed || this.amp || this.swung || !still) {
       this.t = Math.min(1, this.t + dt * 6); const a = SHAPES[this.from], b = SHAPES[this.shape], k = this.t * this.t * (3 - 2 * this.t), P = this.geo.attributes.position, N = this.geo.attributes.normal;
-      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; if (this.flat) { const j = i % 3, w = this.low ? Math.max(0, Math.min(1, .5 + (b.pos[i - j + 1] - this.low) / .008)) : 1; N.array[i] += (this.face[j] * w + (j === 1 ? 1 - w : 0) - N.array[i]) * this.flat; } } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
-const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.hat.rotation.x = 0; if (b.lie) { const q = partPoint(b, PARTS[0], 0, 1); this.hat.position.set(q[0], q[1], q[2] + .02 * K); this.hat.rotation.x = -Math.PI / 2; } if (this.pail) { const q = b.lie ? [.046, .034, -.02] : partPoint(b, PARTS[2], .25, 1); this.pail.position.set(...q); } this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
+      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; if (this.flat) { const j = i % 3, w = this.low ? Math.max(0, Math.min(1, .5 + (b.pos[i - j + 1] - this.low) / .012)) : 1; N.array[i] += (this.face[j] * w + (j === 1 ? 1 - w : 0) - N.array[i]) * this.flat; } } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
+const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.hat.rotation.x = 0; if (b.lie) { const q = partPoint(b, PARTS[0], 0, 1); this.hat.position.set(q[0], q[1], q[2] + .02 * K); this.hat.rotation.x = -Math.PI / 2; } if (this.pail) { const q = b.lie ? [.07, .05, -.03] : partPoint(b, PARTS[2], .25, 1); this.pail.position.set(...q); } this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
     }
     // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
-    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .02 && !this.locked;
+    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .03 && !this.locked;
     this.mesh.position.y = mv ? Math.abs(Math.sin(this.walk)) * .02 * K : 0;
   }
   dispose() { this.geo.dispose(); this.tex.dispose(); this.mesh.material.dispose(); this.root.removeFromParent(); }
@@ -143,16 +152,16 @@ export const RATTLE = 5000;
 export const rattling = (left, id) => (left + [...id].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 4000) % RATTLE < 450;
 /** 見る人の目 eye から見た体の点を集める。{i:絵の具番号, p:世界座標, l:体の座標} */
 export function facing(state, eye, n, rnd = Math.random) {
-  const s = SHAPES[state.sh], T = texels(s), N = s.tn, c = Math.cos(state.yaw), q = Math.sin(state.yaw), out = [];
+  const s = SHAPES[state.sh], T = texels(s), N = s.tn, c = Math.cos(state.yaw), q = Math.sin(state.yaw), out = [], lean = state.up && state.up.y < .9999 ? tilt(state.up) : null, at = new THREE.Vector3(state.x, state.y, state.z), m = new THREE.Vector3();
   for (let k = 0; k < n * 6 && out.length < n; k++) {
-    const a = PARTS[Math.floor(rnd() * PARTS.length)], [x, y, w, h] = a.rect, i = (y + Math.round(Math.acos(1 - 2 * rnd()) / Math.PI * (h - 1))) * TW + x + Math.floor(rnd() * w), l = [T[i * 3], T[i * 3 + 1], T[i * 3 + 2]], z = state.k || 1, m = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
-    const p = new THREE.Vector3((l[0] * c + l[2] * q) * z + state.x, l[1] * z + state.y, (-l[0] * q + l[2] * c) * z + state.z), nx = m[0] * c + m[2] * q, nz = -m[0] * q + m[2] * c;
-    if (nx * (eye.x - p.x) + m[1] * (eye.y - p.y) + nz * (eye.z - p.z) > 0) out.push({ i, p, l });
+    const a = PARTS[Math.floor(rnd() * PARTS.length)], [x, y, w, h] = a.rect, i = (y + Math.round(Math.acos(1 - 2 * rnd()) / Math.PI * (h - 1))) * TW + x + Math.floor(rnd() * w), l = [T[i * 3], T[i * 3 + 1], T[i * 3 + 2]], z = state.k || 1, X = N[i * 3], Z = N[i * 3 + 2];
+    const p = new THREE.Vector3((l[0] * c + l[2] * q) * z, l[1] * z, (-l[0] * q + l[2] * c) * z); m.set(X * c + Z * q, N[i * 3 + 1], -X * q + Z * c); if (lean) { p.applyQuaternion(lean); m.applyQuaternion(lean); } p.add(at);
+    if (m.x * (eye.x - p.x) + m.y * (eye.y - p.y) + m.z * (eye.z - p.z) > 0) out.push({ i, p, l });
   } return out;
 }
 /** なじみ度 0〜100: 体の色と、その真うしろに見える景色の色を比べる */
 export function blend(world, body, state, eye, n = 24) {
-  const pts = facing(state, eye, n); if (!pts.length) return 0; let sum = 0; const d = new THREE.Vector3();
+  const pts = facing(body.up ? { ...state, up: body.up } : state, eye, n); if (!pts.length) return 0; let sum = 0; const d = new THREE.Vector3();
   for (const { i, p } of pts) { d.copy(p).sub(eye); const L = d.length(); d.divideScalar(L); const o = p.clone().addScaledVector(d, .001), { rgb } = world.color(o, d), k = i * 4, a = body.px; const mr = (rgb[0] + a[k]) / 2, R = rgb[0] - a[k], G = rgb[1] - a[k + 1], B = rgb[2] - a[k + 2]; sum += Math.min(260, Math.sqrt((2 + mr / 256) * R * R + 4 * G * G + (2 + (255 - mr) / 256) * B * B)); }
   return Math.max(0, Math.round(100 - sum / pts.length * .46));
 }

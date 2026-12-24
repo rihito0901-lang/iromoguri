@@ -20,9 +20,6 @@ const ITEMS = {
   bag: { r: .1, h: .2, make(t, c) { const k = c('red', 'blue', 'brick', 'green'); t.box(0, 0, 0, .16, .18, .085, k); t.box(0, .07, .046, .164, .114, .012, k); t.box(0, .055, .054, .03, .03, .008, 'yellow'); t.box(0, .18, 0, .06, .016, .016, 'ink'); } },
   blocks: { r: .085, h: .12, make(t, c) { t.box(-.034, 0, 0, .06, .06, .06, c('red', 'yellow')); t.box(.036, 0, .01, .06, .06, .06, c('blue', 'green')); t.box(0, .06, .004, .058, .058, .058, c('orange', 'purple', 'teal')); } },
   fruit: { r: .05, h: .1, make(t, c) { t.ball(0, -.008, 0, .045, c('orange', 'red', 'green', 'yellow')); t.cyl(0, .078, 0, .005, .016, 'leaf'); } },
-  kokeshi: { r: .035, h: .14, make(t, c) { const k = c('red', 'blue', 'green', 'purple'); t.cyl(0, 0, 0, .03, .085, k, .021); t.cyl(0, .026, 0, .0295, .012, 'cream'); t.ball(0, .078, 0, .029, 'sand'); t.cyl(0, .112, 0, .024, .024, 'ink', .012); } },
-  // 絵をかくときの見本の人形。背たけは、かくれる人とほぼ同じ
-  figure: { r: .05, h: .14, make(t, c) { const k = c('wood', 'wood', 'sand', 'bark'), up = c('ink', 'cream') === 'ink' ? 1 : -1; t.box(0, 0, 0, .06, .01, .05, 'bark'); for (const s of [-1, 1]) { t.cyl(s * .011, .01, 0, .0075, .046, k); t.cyl(s * .024, up > 0 ? .09 : .05, 0, .006, .046, k); } t.box(0, .052, 0, .036, .046, .018, k); t.ball(0, .094, 0, .0165, k); } },
   toadstool: { r: .06, h: .15, make(t, c) { const k = c('red', 'orange', 'purple', 'sand', 'brick'), s = c('ink', 'cream', 'red') === 'ink' ? 1.25 : .85; t.cyl(0, 0, 0, .018 * s, .07 * s, 'cream', .013 * s); t.cyl(0, .062 * s, 0, .05 * s, .022 * s, k, .042 * s); t.cyl(0, .084 * s, 0, .042 * s, .022 * s, k, .012 * s); } },
   cone: { r: .045, h: .12, make(t) { t.cyl(0, 0, 0, .034, .04, 'bark', .04); t.cyl(0, .034, 0, .042, .036, 'brick', .03); t.cyl(0, .066, 0, .032, .038, 'bark', .006); } },
   pebbles: { r: .09, h: .07, make(t, c) { t.ball(-.03, -.03, 0, .05, 'grey'); t.ball(.045, -.03, .025, .038, c('grey', 'sand')); t.ball(.02, -.02, -.045, .028, 'grey'); } },

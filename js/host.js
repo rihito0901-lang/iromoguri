@@ -1,6 +1,7 @@
 // 親の端末で動く審判。役割、時間、得点、CPUを管理する
 import * as THREE from '../vendor/three.module.min.js';
-import { SHAPES, TYPES, blend, facing, rattling } from './body.js';
+import { SHAPES, TYPES, WIDE, blend, facing, rattling } from './body.js';
+import { VERSION } from './net.js';
 import { MAPS } from './maps/index.js';
 
 export const MAX = 10, RANGE = 14, EYE = .95, PRONE = .13; // さがす人の目の高さ(立つ、うつ伏せ)
@@ -31,13 +32,14 @@ export class Host {
   }
   recv(id, m) {
     if (m.t === 'join') {
+      if (id !== 'me' && m.ver !== VERSION) return this.io.send(id, { t: 'no', why: 'version', ver: VERSION });
       if (this.players.has(id)) return; if (this.players.size >= MAX) { const b = this.list.find(p => p.bot && this.phase === 'lobby'); if (b) this.players.delete(b.id); else return this.io.send(id, { t: 'no', why: 'full' }); }
       this.add(id, m.name); this.io.send(id, { t: 'hi', id }); this.lobby();
       if (this.phase !== 'lobby') { this.io.send(id, this.startMsg()); for (const p of this.players.values()) for (let i = 0; i < p.ops.length; i += 120) this.io.send(id, { t: 'op', id: p.id, ops: p.ops.slice(i, i + 120) }); this.io.send(id, this.phaseMsg()); } return;
     }
     const p = this.players.get(id); if (!p) return; const play = this.phase === 'prep' || this.phase === 'hunt';
     if (m.t === 's' && Array.isArray(m.v)) { const v = m.v, s = p.s, w = this.io.world(); if (!w) return; s.x = num(v[0], -w.W / 2, w.W / 2); s.y = num(v[1], 0, 8); s.z = num(v[2], -w.D / 2, w.D / 2); s.yaw = num(v[3], -1e4, 1e4); s.pitch = num(v[4], -2, 2); s.sh = SHAPES[v[5]] ? v[5] : 0; s.lk = v[6] ? 1 : 0; }
-    if (m.t === 'op' && play && p.role === 'hide' && Array.isArray(m.ops)) { const ok = m.ops.slice(0, 200).filter(o => Array.isArray(o) && (o.length === 2 || o.length === 7 || o.length === 10) && o.every(Number.isFinite) && (o.length === 2 || o[5] <= 400)); if (p.ops.length + ok.length > 12000) return; p.ops.push(...ok); this.all({ t: 'op', id, ops: ok }, id); }
+    if (m.t === 'op' && play && p.role === 'hide' && Array.isArray(m.ops)) { const ok = m.ops.slice(0, 200).filter(o => Array.isArray(o) && (o.length === 2 || o.length === 7 || o.length === 10) && o.every(Number.isFinite) && (o.length === 2 || o[5] <= 600)); if (p.ops.length + ok.length > 12000) return; p.ops.push(...ok); this.all({ t: 'op', id, ops: ok }, id); }
     if (m.t === 'undo' && p.ops.length) { const k = p.ops.at(-1)[0]; p.ops = p.ops.filter(o => o[0] !== k); this.all({ t: 'undo', id }, id); }
     if (m.t === 'shot') this.shot(p, m);
     if (m.t === 'whistle' && this.phase === 'hunt' && p.role === 'hide' && Date.now() - (p.wh || 0) > 9000) { p.wh = Date.now(); p.bonus += 30; this.all({ t: 'whistle', id }); this.hear(p); }
@@ -94,19 +96,21 @@ export class Host {
 
   // ---- CPU ----
   hear(p) { for (const b of this.list) if (b.bot && b.role === 'seek' && b.brain && Math.random() < .35) { b.brain.path = this.io.world().path(b.s.x, b.s.z, p.s.x + (Math.random() - .5) * 5, p.s.z + (Math.random() - .5) * 5); b.brain.look = 0; } }
+  /** 体の真ん中 */
+  mid(q) { const u = this.io.body(q.id)?.up, h = SHAPES[q.s.sh].half[1]; return new THREE.Vector3(q.s.x, q.s.y, q.s.z).addScaledVector(u || new THREE.Vector3(0, 1, 0), h); }
   follow(p, B, v, dt) {
     const q = B.path?.[0]; if (!q) return false; const dx = q[0] - p.s.x, dz = q[1] - p.s.z, d = Math.hypot(dx, dz); if (d < .12) { B.path.shift(); return B.path.length > 0; }
-    const k = Math.min(1, v * dt / d); p.s.x += dx * k; p.s.z += dz * k; p.s.y = this.io.world().ground(p.s.x, p.s.z, p.role === 'seek' ? .3 : .038, p.s.y, .36); const a = Math.atan2(dx, dz); p.s.yaw += Math.atan2(Math.sin(a - p.s.yaw), Math.cos(a - p.s.yaw)) * Math.min(1, dt * 9); return true;
+    const k = Math.min(1, v * dt / d); p.s.x += dx * k; p.s.z += dz * k; p.s.y = this.io.world().ground(p.s.x, p.s.z, p.role === 'seek' ? .3 : WIDE, p.s.y, .36); const a = Math.atan2(dx, dz); p.s.yaw += Math.atan2(Math.sin(a - p.s.yaw), Math.cos(a - p.s.yaw)) * Math.min(1, dt * 9); return true;
   }
   think(p, dt) {
     const w = this.io.world(), B = p.brain ||= { t: 0, sus: new Map(), look: 0, tank: 6 }; B.t += dt; const pick = a => a[Math.floor(Math.random() * a.length)];
     if (p.role === 'hide') {
       if (!B.goal) { // 壁ぎわの場所を選ぶ
-        for (let i = 0; i < 60; i++) { const [x, z] = w.at(pick(w.open)), wall = w.wall({ x, y: w.ground(x, z, .038, 0, .36), z }, .06, .75); if ((wall || i > 50) && !this.list.some(o => o !== p && o.role === 'hide' && (Math.hypot(o.s.x - x, o.s.z - z) < 2 || o.brain?.goal && Math.hypot(o.brain.goal[0] - x, o.brain.goal[1] - z) < 2.5))) { B.goal = [x, z]; B.wall = wall; break; } } B.goal ||= w.at(pick(w.open)); B.path = w.path(p.s.x, p.s.z, ...B.goal); B.sh = B.wall ? pick([0, 1, 2, 2, 3, 3, 4]) : 5; B.sh += 6 * Math.floor(Math.random() * TYPES.length);
+        for (let i = 0; i < 60; i++) { const [x, z] = w.at(pick(w.open)), wall = w.wall({ x, y: w.ground(x, z, WIDE, 0, .36), z }, .09, .75); if ((wall || i > 50) && !this.list.some(o => o !== p && o.role === 'hide' && (Math.hypot(o.s.x - x, o.s.z - z) < 2 || o.brain?.goal && Math.hypot(o.brain.goal[0] - x, o.brain.goal[1] - z) < 2.5))) { B.goal = [x, z]; B.wall = wall; break; } } B.goal ||= w.at(pick(w.open)); B.path = w.path(p.s.x, p.s.z, ...B.goal); B.sh = B.wall ? pick([0, 1, 2, 2, 3, 3, 4]) : 5; B.sh += 6 * Math.floor(Math.random() * TYPES.length);
       }
       if (!B.set) { if (!this.follow(p, B, 2.7, dt) && B.t > .5) { B.set = true; const s = SHAPES[B.sh], a = B.wall; p.s.sh = B.sh; p.s.lk = 1; if (a) { p.s.x -= a.nx * (a.dist - s.half[2] - .002); p.s.z -= a.nz * (a.dist - s.half[2] - .002); p.s.yaw = Math.atan2(a.nx, a.nz); p.s.y = this.io.world().ground(p.s.x, p.s.z, .012, p.s.y); } B.eye = a ? new THREE.Vector3(p.s.x + a.nx * 2, p.s.y + .7, p.s.z + a.nz * 2) : new THREE.Vector3(p.s.x, p.s.y + 2, p.s.z + .3); B.left = 260; B.skill = 4 + Math.random() * 20; } return; }
       if (B.left > 0) { // うしろの景色の色を読んで、すこしずつ塗る
-        const ops = [], d = new THREE.Vector3(); for (const { p: q, l } of facing(p.s, B.eye, 9)) { d.copy(q).sub(B.eye).normalize(); const c = w.color(q.clone().addScaledVector(d, .001), d).rgb.map(v => Math.max(0, Math.min(255, Math.round(v + (Math.random() - .5) * B.skill)))), col = c[0] << 16 | c[1] << 8 | c[2]; if (B.left === 260) ops.push([1, col]); ops.push([2, p.s.sh, ...l.map(v => Math.round(v * 10000)), B.left > 150 ? 190 : 84, col]); B.left -= B.left === 260 ? 2 : 1; }
+        const ops = [], d = new THREE.Vector3(); for (const { p: q, l } of facing(p.s, B.eye, 9)) { d.copy(q).sub(B.eye).normalize(); const c = w.color(q.clone().addScaledVector(d, .001), d).rgb.map(v => Math.max(0, Math.min(255, Math.round(v + (Math.random() - .5) * B.skill)))), col = c[0] << 16 | c[1] << 8 | c[2]; if (B.left === 260) ops.push([1, col]); ops.push([2, p.s.sh, ...l.map(v => Math.round(v * 10000)), B.left > 150 ? 285 : 126, col]); B.left -= B.left === 260 ? 2 : 1; }
         p.ops.push(...ops); this.all({ t: 'op', id: p.id, ops });
       } return;
     }
@@ -114,12 +118,12 @@ export class Host {
     B.tank = Math.min(6, B.tank + dt / 2.5); const eye = new THREE.Vector3(p.s.x, p.s.y + (p.s.sh % 6 === 5 ? PRONE : EYE), p.s.z); B.look -= dt; B.cool = (B.cool || 0) - dt;
     if (B.look <= 0) {
       B.look = .4; B.target = null; let top = 1;
-      for (const q of this.list) { if (q.role !== 'hide') continue; const t = new THREE.Vector3(q.s.x, q.s.y + SHAPES[q.s.sh].half[1], q.s.z).sub(eye), D = t.length(); t.divideScalar(D); const see = D < 5.5 && t.x * Math.sin(p.s.yaw) + t.z * Math.cos(p.s.yaw) > .3 && w.cast(eye, t, D - .06) >= D - .07; let s = B.sus.get(q.id) || 0;
+      for (const q of this.list) { if (q.role !== 'hide') continue; const t = this.mid(q).sub(eye), D = t.length(); t.divideScalar(D); const see = D < 5.5 && t.x * Math.sin(p.s.yaw) + t.z * Math.cos(p.s.yaw) > .3 && w.cast(eye, t, D - .06) >= D - .07; let s = B.sus.get(q.id) || 0;
         if (see) { const body = this.io.body(q.id), fit = body ? blend(w, body, q.s, eye, 10) : 50; s += (q.s.lk ? Math.max(.03, (96 - fit) / 100) ** 2 : .6) * (1.4 - D / 5.5) * .2 * LEVEL[this.set.level]; } else s *= .975; B.sus.set(q.id, s); if (s > top) { top = s; B.target = q; } }
     }
     if (B.target?.role === 'hide') {
       const q = B.target, dx = q.s.x - p.s.x, dz = q.s.z - p.s.z, a = Math.atan2(dx, dz), e = Math.atan2(Math.sin(a - p.s.yaw), Math.cos(a - p.s.yaw)); p.s.yaw += e * Math.min(1, dt * 6);
-      if (Math.abs(e) < .12 && B.cool <= 0 && B.tank >= 1) { B.cool = .9; B.tank--; const h = Math.random() < .55, j = h ? 0 : .4; this.shot(p, { to: [q.s.x + j, q.s.y + SHAPES[q.s.sh].half[1], q.s.z + j], hit: h ? q.id : null }); if (!h) B.sus.set(q.id, .8); } return;
+      if (Math.abs(e) < .12 && B.cool <= 0 && B.tank >= 1) { B.cool = .9; B.tank--; const h = Math.random() < .55, j = h ? 0 : .4; const m = this.mid(q); this.shot(p, { to: [m.x + j, m.y, m.z + j], hit: h ? q.id : null }); if (!h) B.sus.set(q.id, .8); } return;
     }
     if (B.path?.length) p.s.sh = 0; if (!this.follow(p, B, 2.9, dt)) { B.rest = (B.rest ?? 1.2) - dt; p.s.yaw += dt * 1.6; if (B.low) p.s.sh = 5; if (B.rest < 0) { B.rest = .6 + Math.random() * 1.6; B.low = Math.random() < .3; B.path = w.path(p.s.x, p.s.z, ...w.at(pick(w.open))); } }
   }

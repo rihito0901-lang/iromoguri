@@ -30,8 +30,8 @@ export default {
     // 花
     for (let i = 0; i < 46; i++) { const x = (b.rand() - .5) * 26, z = (b.rand() - .5) * 22; if (Math.abs(z + 1.4) < 1.2 || Math.abs(x - 1.4) < 2) continue; const h = .12 + b.rand() * .16; b.flower(x, z, h, stalk, petals[i % 4], petals[(i + 2) % 4]); }
     for (let i = 0; i < 90; i++) { const x = (b.rand() - .5) * 27, z = (b.rand() - .5) * 23; if (Math.abs(z + 1.4) < 1.1 || Math.abs(x - 1.4) < 1.5) continue; b.tuft(x, z, .7 + b.rand() * .6, blade[i % 3]); }
-    // 小物: 小さなきのこ、松ぼっくり、小石、しだ、小枝、木の人形
-    b.scatter({ floor: 210, top: 8, kinds: ['toadstool', 'toadstool', 'toadstool', 'cone', 'cone', 'pebbles', 'fern', 'fern', 'twig', 'figure', 'kokeshi'], keep: [[-.1, 2.9, -12, -3], [-.1, 2.9, 0, 12], [-.4, 3.2, -2.8, 0]] });
+    // 小物: 小さなきのこ、松ぼっくり、小石、しだ、小枝
+    b.scatter({ floor: 210, top: 8, kinds: ['toadstool', 'toadstool', 'toadstool', 'cone', 'cone', 'pebbles', 'fern', 'fern', 'twig', 'pebbles', 'cone'], keep: [[-.1, 2.9, -12, -3], [-.1, 2.9, 0, 12], [-.4, 3.2, -2.8, 0]] });
     b.lamp(-7, 3, 0, 0xfff0b8, 10, 13); b.lamp(8, 3, 1, 0xfff0b8, 10, 13);
     b.spawn('seek', 1.4, -1.4); b.spawn('seek', 3.8, -1.2); b.spawn('seek', -1.2, -1.6);
     for (const [x, z] of [[-9.6, -1.4], [-5, -7], [-8.2, 4.4], [-1.8, 10.4], [8, -7], [11, -1.4], [8.6, 7.8], [3.6, 2.6]]) b.spawn('hide', x, z);

@@ -54,7 +54,7 @@ export default {
     b.vending(7, 0, -.4, .9, 1.7, .8, 's', { body: red, dark: black, glass, trim: cream, items: [yellow, truck, tarp, cream] });
     // 小物: 転がった果物、缶、植木鉢、小さな木箱、こけし
     b.papers(34, [['s', -11, -13.8, 13.8], ['n', 11, -13.8, 13.8], ['e', -14, -10.8, 10.8], ['w', 14, -10.8, 10.8]]);
-    b.scatter({ floor: 135, top: 34, kinds: ['fruit', 'fruit', 'tin', 'tin', 'pot', 'crate', 'bottle', 'kokeshi', 'kokeshi', 'figure', 'blocks'], keep: [[13.6, 14, -1.1, 3.1], [-14, -13.6, -1.7, 2.5]] });
+    b.scatter({ floor: 135, top: 34, kinds: ['fruit', 'fruit', 'tin', 'tin', 'pot', 'crate', 'bottle', 'bottle', 'fruit', 'pot', 'blocks'], keep: [[13.6, 14, -1.1, 3.1], [-14, -13.6, -1.7, 2.5]] });
     b.lamp(-6, 3.4, 0, 0xffb06a, 22, 14); b.lamp(1, 3.8, 0, 0xffa45e, 22, 14); b.lamp(9, 3.6, 3, 0xffc27a, 18, 14);
     b.spawn('seek', 7.8, 2.4); b.spawn('seek', 8, 4); b.spawn('seek', 7.6, -2);
     for (const [x, z] of [[-10, -4], [-3, -4.4], [3, -4.2], [-10, 4.6], [-3, 4.6], [3.4, 5.4], [-2.4, 0], [9, 5.6]]) b.spawn('hide', x, z);

@@ -3,9 +3,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import { rng } from './textures.js';
 import { props } from './props.js';
 import { clutter } from './clutter.js';
+import { TALL, STEP } from './body.js';
 import { reliefBox, reliefCyl, waves } from './relief.js';
 
-const CELL = .5;
+const CELL = .5, STEEP = .6; // STEEP = 立てる斜面の限界(面の向きの縦の成分。約53度)
 export class World {
   /** luck = 毎回変わる数。開いているロッカーの場所を決める(全員の端末で同じ値) */
   constructor(def, luck = 0) {
@@ -96,9 +97,24 @@ export class World {
   }
 
   // ---- 当たり判定 ----
-  ground(x, z, r, y, step = .07) {
+  /** 丸い岩や、すぼまった切り株の横の面が (x, z) でどの高さにあり、どれだけ上を向いているか(up: 1で真上) */
+  face(c, x, z) {
+    const d = Math.hypot(x - c.cx, z - c.cz); if (c.ball) { if (d >= c.R) return null; const h = Math.sqrt(c.R * c.R - d * d); return { y: c.y0 + c.R + h, up: h / c.R }; }
+    const T = c.rad(c.y1), B = c.rad(c.y0), H = c.y1 - c.y0; return B > T + .01 && d >= T && d < B ? { y: c.y0 + (B - d) / (B - T) * H, up: (B - T) / Math.hypot(H, B - T) } : null;
+  }
+  /** 小さな人が立てる斜面か。急な所では立てずに、すべり落ちる */
+  footing(c, x, z, y, step) { const f = c.rad && this.face(c, x, z); return f && f.y <= y + step && f.up >= STEEP ? f : null; }
+  /** 体を傾ける向き(上になる向き)。岩の斜面に立っていれば面の向き、急な岩に寄りかかって固まっていれば岩に沿う向き。平らなら null */
+  slope(p, hold) {
+    let best = null; for (const c of this.colliders) {
+      if (!c.rad || c.small || c.R < .15 || p.y < c.y0 - .02 || p.y > c.y1 + .02) continue; const dx = p.x - c.cx, dz = p.z - c.cz, d = Math.hypot(dx, dz) || 1e-6, f = this.face(c, p.x, p.z);
+      if (f && Math.abs(f.y - p.y) < .015) { const up = Math.max(STEEP, f.up), k = Math.sqrt(1 - up * up) / d; best = { n: new THREE.Vector3(dx * k, up, dz * k), foot: true }; continue; }
+      const s = c.ball ? (p.y - c.y0 - c.R) / c.R : 0; if (!best && hold && s > .05 && s < 1 && d - c.rad(p.y) > 0 && d - c.rad(p.y) < hold(-dx / d, -dz / d) + .02) best = { n: new THREE.Vector3(-dx / d * s, Math.sqrt(1 - s * s), -dz / d * s), foot: false };
+    } return best;
+  }
+  ground(x, z, r, y, step = STEP) {
     let g = 0; for (const c of this.colliders) {
-      if (c.y0 > y + step || c.y1 <= g) continue;
+      if (c.y0 > y + step || c.y1 <= g) continue; if (r < .1 && c.rad && c.y1 > y + step) { const f = this.face(c, x, z); if (f && f.up < STEEP) continue; }
       if (c.rad) { const d = Math.hypot(x - c.cx, z - c.cz); if (c.ball) { if (d < c.R) { const t = (c.y0 + c.y1) / 2 + Math.sqrt(c.R * c.R - d * d); if (t <= y + step && t > g) g = t; } } else if (c.y1 <= y + step && d < c.rad(c.y1) + r * .7) g = c.y1;
         else { const T = c.rad(c.y1), B = c.rad(c.y0); if (B > T + .01 && d >= T && d < B) { const t = c.y0 + (B - d) / (B - T) * (c.y1 - c.y0); if (t <= y + step && t > g) g = t; } } continue; } // すぼまった円柱の斜面
       if (c.y1 > y + step) continue; const dx = x - Math.max(c.x0, Math.min(x, c.x1)), dz = z - Math.max(c.z0, Math.min(z, c.z1)); if (dx * dx + dz * dz < r * r * .7) g = c.y1;
@@ -113,26 +129,46 @@ export class World {
       else { const into = (v, a, b) => b - a < IN * 2 ? (a + b) / 2 : Math.max(a + IN, Math.min(b - IN, v)); q.x = into(p.x, c.x0, c.x1); q.z = into(p.z, c.z0, c.z1); }
       const X = q.x, Z = q.z; if (Math.hypot(X - p.x, Z - p.z) < r * 1.5 && this.place(q, r, h, step) && Math.hypot(q.x - X, q.z - Z) < 1e-4 && p.y + h <= this.roof(q, r, h) + .001) { p.x = X; p.z = Z; return; }
     }
-    const q = { ...p }; if (this.place(q, r, h, .003) && Math.hypot(q.x - p.x, q.z - p.z) < .08) { p.x = q.x; p.z = q.z; }
+    const q = { ...p }; if (this.place(q, r, h, .003) && Math.hypot(q.x - p.x, q.z - p.z) < .12) { p.x = q.x; p.z = q.z; }
   }
   /** 体が触れている壁の凹凸に合わせて、体を寄せる量 {x, z}。pts = 体の表面の点(世界座標、x,y,z の並び) */
   lean(p, pts) {
-    const out = { x: 0, z: 0 }, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]; for (const c of this.colliders) if (c.rad && Math.hypot(p.x - c.cx, p.z - c.cz) < c.R + .09 && p.y < c.y1 && p.y + .15 > c.y0) { const x = c.cx - p.x, z = c.cz - p.z, d = Math.hypot(x, z) || 1; dirs.push([x / d, z / d]); }
-    const near = this.shown.filter(m => { const b = m.boundingBox || m.geometry.boundingBox; return p.x > b.min.x - .2 && p.x < b.max.x + .2 && p.z > b.min.z - .2 && p.z < b.max.z + .2 && b.min.y < p.y + .2 && b.max.y > p.y; }), o = new THREE.Vector3(), d = new THREE.Vector3();
+    const out = { x: 0, z: 0 }, dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]; for (const c of this.colliders) if (c.rad && Math.hypot(p.x - c.cx, p.z - c.cz) < c.R + .135 && p.y < c.y1 && p.y + TALL > c.y0 && !this.footing(c, p.x, p.z, p.y, .02)) { const x = c.cx - p.x, z = c.cz - p.z, d = Math.hypot(x, z) || 1; dirs.push([x / d, z / d]); }
     let floor = 1e9; for (let i = 1; i < pts.length; i += 3) floor = Math.min(floor, pts[i]); floor += .02;
     for (const [x, z] of dirs) {
       if (out.x * x + out.z * z > .001) continue; const far = [], low = []; let m = -1e9; for (let i = 0; i < pts.length; i += 3) m = Math.max(m, pts[i] * x + pts[i + 2] * z);
-      const wall = this.cast({ x: p.x, y: p.y + .06, z: p.z }, { x, y: 0, z }, .12); if (wall - (m - p.x * x - p.z * z) > .012) continue; // 触れていない向き
-      for (let i = 0; i < pts.length; i += 3) { const k = m - pts[i] * x - pts[i + 2] * z; if (k < .006) (pts[i + 1] > floor ? far : low).push([i, k]); } if (!far.length) far.push(...low); // 床すれすれの点は、床の凹凸に当たるので使わない
-      let gap = 9; for (let n = 0; n < 9; n++) { const [i, k] = far[Math.floor(n * (far.length - 1) / 8)]; this.ray.set(o.set(pts[i] - x * .03, pts[i + 1], pts[i + 2] - z * .03), d.set(x, 0, z)); this.ray.far = .1; const h = this.ray.intersectObjects(near, false)[0]; if (h) gap = Math.min(gap, h.distance - .03); }
-      if (gap < .045 && gap > -.008) { out.x += x * (gap - .0005); out.z += z * (gap - .0005); }
+      const wall = this.cast({ x: p.x, y: p.y + .09, z: p.z }, { x, y: 0, z }, .18); if (wall - (m - p.x * x - p.z * z) > .012) continue; // 触れていない向き
+      for (let i = 0; i < pts.length; i += 3) { const k = m - pts[i] * x - pts[i + 2] * z; if (k < .05) (pts[i + 1] > floor ? far : low).push(i); } if (!far.length) far.push(...low); // 床すれすれの点は、床の凹凸に当たるので使わない
+      let gap = 9; for (let n = 0; n < 36; n++) { const i = far[Math.floor(n * (far.length - 1) / 35)]; gap = Math.min(gap, this.side(pts[i] - x * .03, pts[i + 1], pts[i + 2] - z * .03, x, z) - .03); }
+      if (gap < .045 && gap > -.015) { out.x += x * (gap - .0005); out.z += z * (gap - .0005); }
     } return out;
+  }
+  /** 目に見える面のうち、点から水平な向き (dx, dz) へ 10cm 以内でいちばん近い面までの距離。面は 0.5m のます目に分けておく */
+  side(x, y, z, dx, dz) {
+    if (!this.sides) {
+      const T = this.sides = new Map(); for (const m of this.shown) {
+        if (m.isInstancedMesh) continue; const P = m.geometry.attributes.position.array; for (let i = 0; i < P.length; i += 9) {
+          const nx = (P[i + 4] - P[i + 1]) * (P[i + 8] - P[i + 2]) - (P[i + 5] - P[i + 2]) * (P[i + 7] - P[i + 1]), ny = (P[i + 5] - P[i + 2]) * (P[i + 6] - P[i]) - (P[i + 3] - P[i]) * (P[i + 8] - P[i + 2]), nz = (P[i + 3] - P[i]) * (P[i + 7] - P[i + 1]) - (P[i + 4] - P[i + 1]) * (P[i + 6] - P[i]); if (nx * nx + nz * nz < ny * ny * .01) continue; // ほぼ水平な面
+          const t = P.subarray(i, i + 9); for (let a = Math.floor(Math.min(P[i], P[i + 3], P[i + 6]) * 2); a <= Math.floor(Math.max(P[i], P[i + 3], P[i + 6]) * 2); a++) for (let b = Math.floor(Math.min(P[i + 2], P[i + 5], P[i + 8]) * 2); b <= Math.floor(Math.max(P[i + 2], P[i + 5], P[i + 8]) * 2); b++) { const n = a * 1000 + b; T.has(n) ? T.get(n).push(t) : T.set(n, [t]); }
+        }
+      }
+    }
+    let best = .1; const seen = new Set([[x, z], [x + dx * .1, z + dz * .1]].map(([a, b]) => Math.floor(a * 2) * 1000 + Math.floor(b * 2)));
+    for (const n of seen) for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of this.sides.get(n) || []) {
+      if (ay < y && by < y && cy < y || ay > y && by > y && cy > y) continue; const e = bx - ax, f = by - ay, g = bz - az, h = cx - ax, k = cy - ay, l = cz - az, px = -dz * k, py = dz * h - dx * l, pz = dx * k, D = e * px + f * py + g * pz; if (D < 1e-10) continue; // 裏向きの面
+      const X = x - ax, Y = y - ay, Z = z - az, u = (X * px + Y * py + Z * pz) / D; if (u < 0 || u > 1) continue; const qx = Y * g - Z * f, qy = Z * e - X * g, qz = X * f - Y * e, v = (dx * qx + dz * qz) / D; if (v < 0 || u + v > 1) continue; const t = (h * qx + k * qy + l * qz) / D; if (t > 0 && t < best) best = t;
+    } return best > .099 ? 9 : best;
   }
   /** 当たり判定の床と、目に見える凹凸の面との差。体をこの分だけ下げると足が面に着く */
   sink(p, yaw, pose = 0) {
     const s = Math.sin(yaw), c = Math.cos(yaw); let best = -9;
-    for (const [a, b] of [[0, 0], ...pose === 5 ? [[0, .045], [0, -.045]] : [[.012, .006], [-.012, .006]], ...pose === 3 ? [[0, .028]] : pose === 4 ? [[.012, .045], [-.012, .045]] : []]) { const y = this.top(p.x + a * c + b * s, p.z - a * s + b * c, p.y + .03); if (y > p.y - .12) best = Math.max(best, y); }
+    for (const [a, b] of [[0, 0], ...pose === 5 ? [[0, .068], [0, -.068]] : [[.018, .009], [-.018, .009]], ...pose === 3 ? [[0, .042]] : pose === 4 ? [[.018, .068], [-.018, .068]] : []]) { const y = this.top(p.x + a * c + b * s, p.z - a * s + b * c, p.y + .03); if (y > p.y - .12) best = Math.max(best, y); }
     return best > -9 ? p.y - best : 0;
+  }
+  /** 斜面に合わせて傾けた体の足もとが、目に見える面に埋まらない高さ。out(x, z) = その向きの体の広さ */
+  rest(p, up, out) {
+    const t = new THREE.Vector3(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up); let gap = .05;
+    for (let i = 0; i < 17; i++) { const a = i * Math.PI / 4, x = Math.sin(a), z = Math.cos(a), r = i ? out(x, z) * (i > 8 ? .95 : .5) : 0; t.set(x * r, 0, z * r).applyQuaternion(q); const y = p.y + t.y, h = this.top(p.x + t.x, p.z + t.z, y + .05); if (h > -9) gap = Math.min(gap, y - h); } return gap;
   }
   /** 目に見える上向きの面のうち、(x, z) で y 以下のいちばん高い所。面は 0.5m のます目に分けておく */
   top(x, z, y) {
@@ -157,17 +193,18 @@ export class World {
   /** 体を物の外に置く。p.fit があれば体の外形どおりにぴったり寄せ、入りきらない隙間では細めの当たりで置く */
   place(p, r, h, step) {
     if (!p.fit) return this.push(p, r, h, step); const X = p.x, Z = p.z;
-    if (this.push(p, r, h, step) && Math.hypot(p.x - X, p.z - Z) < .08) return true;
+    if (this.push(p, r, h, step) && Math.hypot(p.x - X, p.z - Z) < .12) return true;
     p.x = X; p.z = Z; p.slim = true; const ok = this.push(p, r, h, step); p.slim = false; return ok;
   }
   /** めり込みを押し戻す。まだ重なっていれば false */
-  push(p, r, h, step = .07) {
-    let hit = true; const min = r; if (p.fit) r = .08; // 広めに候補を集めてから、向きごとの外形で判定する
-    const ext = (x, z) => p.fit ? Math.max(.004, Math.min(p.slim ? .034 : .08, p.fit(-x, -z) + .002)) : min;
+  push(p, r, h, step = STEP) {
+    let hit = true; const min = r; if (p.fit) r = .12; // 広めに候補を集めてから、向きごとの外形で判定する
+    const ext = (x, z) => p.fit ? Math.max(.004, Math.min(p.slim ? .051 : .12, p.fit(-x, -z) + .001)) : min;
     for (let k = 0; k < (p.fit ? 6 : 4) && hit; k++) {
       hit = false; for (const c of this.colliders) {
         if (c.y1 <= p.y + step || c.y0 >= p.y + h - .003 || p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r) continue;
-        if (c.rad) { const lo = Math.max(c.y0, p.y + step), hi = Math.min(c.y1, p.y + h), R = Math.max(c.rad(lo), c.rad(hi), c.ball && lo < c.y0 + c.R && hi > c.y0 + c.R ? c.R : 0) + ext(p.x - c.cx, p.z - c.cz), dx = p.x - c.cx, dz = p.z - c.cz, d = Math.hypot(dx, dz) || 1e-6; if (d >= R - 1e-6) continue; hit = true; p.x = c.cx + dx / d * R; p.z = c.cz + dz / d * R; continue; }
+        if (c.rad) { if (min < .1 && this.footing(c, p.x, p.z, p.y, step)) continue; const lo = Math.max(c.y0, p.y + (min < .1 ? .002 : step)), // 小さな人は、斜面に足が埋まらないよう足もとの太さで止める
+          hi = Math.min(c.y1, p.y + h), R = Math.max(c.rad(lo), c.rad(hi), c.ball && lo < c.y0 + c.R && hi > c.y0 + c.R ? c.R : 0) + ext(p.x - c.cx, p.z - c.cz), dx = p.x - c.cx, dz = p.z - c.cz, d = Math.hypot(dx, dz) || 1e-6; if (d >= R - 1e-6) continue; hit = true; p.x = c.cx + dx / d * R; p.z = c.cz + dz / d * R; continue; }
         const nx = Math.max(c.x0, Math.min(p.x, c.x1)), nz = Math.max(c.z0, Math.min(p.z, c.z1)), dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz, R = d2 > 1e-10 ? ext(dx, dz) : 0;
         if (d2 > 1e-10 && d2 >= R * R - 1e-7) continue; hit = true;
         if (d2 > 1e-10) { const d = Math.sqrt(d2); p.x = nx + dx / d * R; p.z = nz + dz / d * R; }
@@ -186,7 +223,9 @@ export class World {
       if (!this.place(p, r, h, step) || Math.hypot(p.x - X, p.z - Z) > .12 + Math.hypot(dx, dz) / n || this.ground(p.x, p.z, r, p.y, step) + h > this.roof(p, r, h) + .001) { p.x = X; p.z = Z; }
       p.vy -= 17 * d; let y = p.y + p.vy * d; if (p.vy > 0) { const t = this.roof(p, r, h) - h; if (y > t) { y = Math.max(p.y, t); p.vy = 0; } }
       if (p.vy > 0) { const q = { ...p, y }; if (!this.place(q, r, h, step)) { y = p.y; p.vy = 0; } } // 丸い物の張り出しに頭が当たる
-      const g = this.ground(p.x, p.z, r, p.y, step); if (y <= g || p.vy <= 0 && y - g < .03) { y = g; p.vy = 0; } p.y = y;
+      const g = this.ground(p.x, p.z, r, p.y, step); if (y <= g || p.vy <= 0 && y - g < .03) { y = g; p.vy = 0; }
+      else if (p.fit && p.vy < 0) { const q = { ...p, y }; if (this.place(q, r, h, step)) { if (Math.hypot(q.x - p.x, q.z - p.z) < .06) { p.x = q.x; p.z = q.z; } } else if (this.place({ ...p }, r, h, step)) { y = p.y; p.vy = 0; } } // 岩の横をすべり落ちる。岩と岩の間にはさまれば止まる
+      p.y = y;
     }
   }
   /** 当たり判定だけを相手にした速い光線。何かに当たるまでの距離を返す */
@@ -208,7 +247,7 @@ export class World {
   }
   /** カメラの置き場所。うしろが壁でつまるときは、壁に入らずに見上げる角度を変えて場所をさがす */
   boom(from, yaw, pitch, dist) {
-    const o = from.clone(), q = { x: o.x, y: o.y - .01, z: o.z }; if (this.push(q, .045, .02, 0) && Math.hypot(q.x - o.x, q.z - o.z) < .07) { o.x = q.x; o.z = q.z; } // 壁に張りついているときは、少し離れた所から見る
+    const o = from.clone(), q = { x: o.x, y: o.y - .01, z: o.z }; if (this.push(q, .06, .02, 0) && Math.hypot(q.x - o.x, q.z - o.z) < .1) { o.x = q.x; o.z = q.z; } // 壁に張りついているときは、少し離れた所から見る
     const stuck = (x, y, z, e = .013) => this.colliders.some(c => x > c.x0 - e && x < c.x1 + e && y > c.y0 - e && y < c.y1 + e && z > c.z0 - e && z < c.z1 + e && (!c.rad || Math.hypot(x - c.cx, z - c.cz) < c.rad(y) + e));
     let best = null; for (let k = 0; k <= 8; k++) {
       const p = pitch + (1.35 - pitch) * k / 8, d = new THREE.Vector3(-Math.sin(yaw) * Math.cos(p), Math.sin(p), -Math.cos(yaw) * Math.cos(p)), L = this.cast(o, d, dist + .03) - .03; let D = Math.max(.012, L); while (D > .012 && stuck(o.x + d.x * D, o.y + d.y * D, o.z + d.z * D)) D = Math.max(.012, D - .015);
@@ -218,7 +257,7 @@ export class World {
   /** 両側か頭の上がふさがった、狭い隙間にいるか。half は体の大きさの半分 */
   tight(p, half) {
     const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .4, false, true);
-    return L(1, 0, 0) + L(-1, 0, 0) < .36 || L(0, 0, 1) + L(0, 0, -1) < .36 || L(0, 1, 0) < half[1] + .1;
+    return L(1, 0, 0) + L(-1, 0, 0) < .4 || L(0, 0, 1) + L(0, 0, -1) < .4 || L(0, 1, 0) < half[1] + .13;
   }
   /** 見た目の面に光線を当て、その場所の塗り色を読む */
   color(o, d, far = 60) {
@@ -233,7 +272,7 @@ export class World {
     let best = null; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const t = this.cast({ x: p.x, y: p.y + h, z: p.z }, { x, y: 0, z }, max, true); if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
     }
-    for (const c of this.colliders) if (c.rad && p.y + h > c.y0 && p.y + h < c.y1) { const d = Math.hypot(p.x - c.cx, p.z - c.cz), t = d - c.rad(p.y + h); if (t > 0 && t < max && (!best || t < best.dist)) best = { nx: (p.x - c.cx) / d, nz: (p.z - c.cz) / d, dist: t, ny: c.ball ? (p.y + h - (c.y0 + c.y1) / 2) / c.R : 0 }; }
+    for (const c of this.colliders) if (c.rad && p.y + h > c.y0 && p.y + h < c.y1 && !this.footing(c, p.x, p.z, p.y, .02)) { const d = Math.hypot(p.x - c.cx, p.z - c.cz), t = d - c.rad(p.y + h); if (t > 0 && t < max && (!best || t < best.dist)) best = { nx: (p.x - c.cx) / d, nz: (p.z - c.cz) / d, dist: t, base: d - Math.max(t && c.rad(p.y + h), c.rad(Math.max(c.y0, p.y + .002)), c.ball && p.y < c.y0 + c.R && p.y + h > c.y0 + c.R ? c.R : 0), ny: c.ball ? (p.y + h - (c.y0 + c.y1) / 2) / c.R : 0 }; }
     for (const [x, z, t] of [[1, 0, this.W / 2 - p.x], [-1, 0, p.x + this.W / 2], [0, 1, this.D / 2 - p.z], [0, -1, p.z + this.D / 2]]) if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
     return best;
   }

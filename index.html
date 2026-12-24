@@ -14,17 +14,18 @@
   <div class="card">
     <label for="name">なまえ</label><input id="name" maxlength="10" autocomplete="off" placeholder="10文字まで">
     <div id="online"><button id="create" class="main">友だちと部屋を作る</button>
-      <div class="row"><input id="code" maxlength="5" autocapitalize="characters" autocomplete="off" placeholder="部屋コード" aria-label="部屋コード"><button id="join">入る</button></div>
+      <div class="row"><input id="code" maxlength="200" autocapitalize="characters" autocomplete="off" placeholder="部屋コード" aria-label="部屋コード"><button id="join">入る</button></div>
       <button id="quick">だれかと遊ぶ</button></div>
     <button id="practice">ひとりで練習(CPU)</button>
     <div class="row small"><button id="help">遊びかた</button><button class="mute">音: オン</button></div>
-    <p id="status" role="status"></p>
+    <p id="status" role="status"></p><button id="stop" hidden>さがすのをやめる</button>
   </div>
 </main>
 
 <main id="lobby" class="screen">
   <div class="card wide">
     <header><div><h2 id="roomname">部屋</h2><div id="roomcode" role="img" hidden></div></div><button id="invite">招待リンク</button></header>
+    <p id="stay" hidden>友だちが入るまで、この画面を開いたままにしてください。コードをLINEなどで送ったら、すぐここへ戻ってください。</p>
     <ul id="members"></ul>
     <div><b>あなたの体型</b><div id="mytype" class="picks"></div></div>
     <section id="settings"><div id="maps"></div>

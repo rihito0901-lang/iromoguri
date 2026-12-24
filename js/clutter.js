@@ -1,0 +1,81 @@
+// 人と同じくらいの大きさの小物。壁ぎわ、机や台の上、壁の低い所に散らして、小さな人の形をまぎれさせる。
+// 色は1枚の色見本(PALETTE)から選ぶので、どれだけ種類が増えても描画の回数はほとんど増えない
+import { pattern } from './textures.js';
+
+const PALETTE = { cream: '#fff3dc', yellow: '#ffce3d', red: '#d9534a', blue: '#4a86b8', green: '#5a9e6a', pink: '#f0a5a5', wood: '#d2a068', bark: '#7a4f36', ink: '#3a2a33', orange: '#e98a45', teal: '#5fb3b0', grey: '#9aa7ab', purple: '#7a5a94', leaf: '#4c7f43', sand: '#d8c19a', brick: '#b06347' };
+const NAMES = Object.keys(PALETTE), N = NAMES.length;
+
+// 小物の一覧。r = 場所をとる半径、h = 高さ。t は置き場所を原点にした道具で、c は毎回変わる色を1つ返す
+const ITEMS = {
+  bottle: { r: .035, h: .15, make(t, c) { t.cyl(0, 0, 0, .03, .1, c('yellow', 'pink', 'blue', 'green', 'cream', 'orange')); t.cyl(0, .1, 0, .03, .02, 'cream', .012); t.cyl(0, .12, 0, .015, .025, c('red', 'cream', 'ink')); } },
+  soap: { r: .055, h: .05, make(t, c) { t.box(0, 0, 0, .1, .015, .07, 'wood'); t.box(0, .015, 0, .075, .03, .048, c('cream', 'pink', 'teal')); } },
+  duck: { r: .055, h: .12, make(t) { t.ball(0, -.01, 0, .045, 'yellow'); t.ball(.022, .055, 0, .028, 'yellow'); t.box(.054, .076, 0, .02, .01, .024, 'orange'); } },
+  towels: { r: .09, h: .1, make(t, c) { for (let i = 0; i < 3; i++) t.box(0, i * .032, 0, .16 - i * .008, .033, .11, c('cream', 'teal', 'pink', 'blue')); } },
+  basin: { r: .11, h: .08, make(t, c) { t.cyl(0, 0, 0, .085, .075, c('yellow', 'wood', 'pink'), .105); t.cyl(0, .072, 0, .092, .006, 'ink'); } },
+  tin: { r: .045, h: .1, make(t, c) { t.cyl(0, 0, 0, .04, .1, 'grey'); t.cyl(0, .018, 0, .0425, .062, c('red', 'blue', 'green', 'orange')); } },
+  pot: { r: .075, h: .2, make(t, c) { t.cyl(0, 0, 0, .05, .09, 'brick', .066); t.cyl(0, .086, 0, .058, .008, 'ink'); for (let i = 0; i < 5; i++) t.cyl(Math.sin(i * 1.26) * .03, .09, Math.cos(i * 1.26) * .03, .016, .07 + i % 3 * .02, c('leaf', 'green'), .002); } },
+  crate: { r: .12, h: .16, make(t, c) { t.box(0, 0, 0, .2, .13, .15, 'wood'); for (const y of [.02, .08]) for (const s of [-1, 1]) t.box(0, y, s * .078, .204, .035, .008, 'bark'); t.ball(-.05, .1, 0, .034, c('red', 'orange', 'green')); t.ball(.03, .1, .02, .034, c('red', 'orange', 'yellow')); } },
+  books: { r: .085, h: .12, make(t, c) { let y = 0; for (let i = 0; i < 3; i++) { const h = .024 + i % 2 * .012; t.box((i % 2) * .008, y, 0, .15, h, .11, c('red', 'blue', 'green', 'purple', 'orange')); t.box(.008 + (i % 2) * .008, y + .004, .005, .146, h - .008, .112, 'cream'); y += h; } } },
+  shoes: { r: .08, h: .06, make(t, c) { const k = c('red', 'blue', 'cream', 'green'); for (const s of [-1, 1]) { t.box(0, 0, s * .04, .14, .016, .054, 'cream'); t.box(.03, .016, s * .04, .076, .024, .048, k); t.box(-.045, .016, s * .04, .044, .044, .048, k); } } },
+  bag: { r: .1, h: .2, make(t, c) { const k = c('red', 'blue', 'brick', 'green'); t.box(0, 0, 0, .16, .18, .085, k); t.box(0, .07, .046, .164, .114, .012, k); t.box(0, .055, .054, .03, .03, .008, 'yellow'); t.box(0, .18, 0, .06, .016, .016, 'ink'); } },
+  blocks: { r: .085, h: .12, make(t, c) { t.box(-.034, 0, 0, .06, .06, .06, c('red', 'yellow')); t.box(.036, 0, .01, .06, .06, .06, c('blue', 'green')); t.box(0, .06, .004, .058, .058, .058, c('orange', 'purple', 'teal')); } },
+  fruit: { r: .05, h: .1, make(t, c) { t.ball(0, -.008, 0, .045, c('orange', 'red', 'green', 'yellow')); t.cyl(0, .078, 0, .005, .016, 'leaf'); } },
+  kokeshi: { r: .035, h: .14, make(t, c) { const k = c('red', 'blue', 'green', 'purple'); t.cyl(0, 0, 0, .03, .085, k, .021); t.cyl(0, .026, 0, .0295, .012, 'cream'); t.ball(0, .078, 0, .029, 'sand'); t.cyl(0, .112, 0, .024, .024, 'ink', .012); } },
+  // 絵をかくときの見本の人形。背たけは、かくれる人とほぼ同じ
+  figure: { r: .05, h: .14, make(t, c) { const k = c('wood', 'wood', 'sand', 'bark'), up = c('ink', 'cream') === 'ink' ? 1 : -1; t.box(0, 0, 0, .06, .01, .05, 'bark'); for (const s of [-1, 1]) { t.cyl(s * .011, .01, 0, .0075, .046, k); t.cyl(s * .024, up > 0 ? .09 : .05, 0, .006, .046, k); } t.box(0, .052, 0, .036, .046, .018, k); t.ball(0, .094, 0, .0165, k); } },
+  toadstool: { r: .06, h: .15, make(t, c) { const k = c('red', 'orange', 'purple', 'sand', 'brick'), s = c('ink', 'cream', 'red') === 'ink' ? 1.25 : .85; t.cyl(0, 0, 0, .018 * s, .07 * s, 'cream', .013 * s); t.cyl(0, .062 * s, 0, .05 * s, .022 * s, k, .042 * s); t.cyl(0, .084 * s, 0, .042 * s, .022 * s, k, .012 * s); } },
+  cone: { r: .045, h: .12, make(t) { t.cyl(0, 0, 0, .034, .04, 'bark', .04); t.cyl(0, .034, 0, .042, .036, 'brick', .03); t.cyl(0, .066, 0, .032, .038, 'bark', .006); } },
+  pebbles: { r: .09, h: .07, make(t, c) { t.ball(-.03, -.03, 0, .05, 'grey'); t.ball(.045, -.03, .025, .038, c('grey', 'sand')); t.ball(.02, -.02, -.045, .028, 'grey'); } },
+  fern: { r: .08, h: .17, make(t, c) { for (let i = 0; i < 7; i++) t.cyl(Math.sin(i * .9) * .042, 0, Math.cos(i * .9) * .042, .014, .08 + i % 3 * .035, c('leaf', 'green'), .002); } },
+  twig: { r: .13, h: .05, make(t) { t.rod(0, 0, 0, .016, .24, 'bark'); t.cyl(.04, .02, 0, .009, .05, 'bark', .005); t.cyl(-.05, .02, .004, .008, .035, 'bark', .004); } },
+};
+
+export function clutter(b, world) {
+  const pat = pattern('palette', Object.values(PALETTE)), tint = n => ({ tint: (NAMES.indexOf(n) + .5) / N, seg: 10, plain: true, shadow: false }), pickOne = L => L[Math.floor(b.rand() * L.length)];
+  const color = () => { const done = new Map(); return (...L) => { const k = L.join(); if (L.length === 2 && L[0] === 'leaf') return pickOne(L); if (!done.has(k)) done.set(k, []); const used = done.get(k); let n; do n = pickOne(L); while (used.includes(n) && used.length < new Set(L).size); used.push(n); return n; }; };
+  const overlaps = (x, y, z, r, h) => world.colliders.some(c => c.x0 < x + r && c.x1 > x - r && c.z0 < z + r && c.z1 > z - r && c.y1 > y + .012 && c.y0 < y + h) || world.lockers.some(([X, Y, Z, w, H, d, dir]) => { const [a, e] = dir === 'n' || dir === 's' ? [w, d] : [d, w]; return Math.abs(X - x) < a / 2 + r + .3 && Math.abs(Z - z) < e / 2 + r + .3 && Y < y + h && Y + H > y + .01; });
+  /** 小物を1つ置く。turn = 90度きざみの向き。底を少しうめて、床の凹凸の上でも浮いて見えないようにする */
+  const item = (kind, x, y, z, turn = 0) => {
+    const c = [1, 0, -1, 0][turn % 4], s = [0, 1, 0, -1][turn % 4], at = (u, v) => [x + u * c + v * s, z - u * s + v * c], base = (yy, h) => yy < .001 ? [y - .02, h + .02] : [y + yy, h];
+    const t = {
+      box(u, yy, v, w, h, d, n) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.box(X, Y, Z, c ? w : d, H, c ? d : w, pat, { ...tint(n), solid: false }); },
+      cyl(u, yy, v, r, h, n, top) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.cyl(X, Y, Z, r, H, pat, { ...tint(n), top: top ?? r, solid: false }); },
+      ball(u, yy, v, r, n) { const [X, Z] = at(u, v); b.ball(X, y + yy, Z, r, pat, { ...tint(n), solid: false }); },
+      rod(u, yy, v, r, l, n) { const [X, Z] = at(u, v); b.cyl(X, y + yy + r - l / 2, Z, r, l, pat, { ...tint(n), solid: false, ...(c ? { rz: Math.PI / 2 } : { rx: Math.PI / 2 }) }); },
+    };
+    const before = world.pick.length; ITEMS[kind].make(t, color());
+    // 当たりは、部品をぜんぶ囲む箱を1つだけ
+    const B = [9e9, -9e9, y, y, 9e9, -9e9]; for (const m of world.pick.slice(before)) { m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox.clone().applyMatrix4(m.matrix); B[0] = Math.min(B[0], q.min.x); B[1] = Math.max(B[1], q.max.x); B[3] = Math.max(B[3], q.max.y); B[4] = Math.min(B[4], q.min.z); B[5] = Math.max(B[5], q.max.z); }
+    b.solid((B[0] + B[1]) / 2, y, (B[4] + B[5]) / 2, B[1] - B[0], B[3] - y, B[5] - B[4]); world.colliders.at(-1).small = true;
+  };
+  const { W, D } = world, away = (x, z, d) => !Object.values(world.spawn).flat().some(([X, , Z]) => Math.hypot(X - x, Z - z) < d);
+  return {
+    item,
+    /** 小物を自動で散らす。floor = 床の数、top = 台の上の数、kinds = 種類、keep = 置かない範囲 [[x0, x1, z0, z1], ...] */
+    scatter({ floor = 100, top = 40, kinds, keep = [], base = () => 0 }) {
+      const free = (x, z, r) => !keep.some(([a, c, d, e]) => x > a - r && x < c + r && z > d - r && z < e + r), fixed = world.colliders.slice();
+      for (let n = 0, t = 0; n < floor && t < floor * 60; t++) { // 床: 壁や置物のすぐそばだけ。まん中の通り道は空けておく
+        const k = pickOne(kinds), q = ITEMS[k], x = (b.rand() - .5) * (W - .3), z = (b.rand() - .5) * (D - .3), y = base(x, z); if (!free(x, z, q.r) || !away(x, z, .6) || overlaps(x, y, z, q.r + .012, q.h)) continue;
+        const near = q.r + .16; if (!(Math.abs(x) > W / 2 - near || Math.abs(z) > D / 2 - near || fixed.some(c => c.y1 > y + .3 && c.y0 < y + .1 && c.x0 < x + near && c.x1 > x - near && c.z0 < z + near && c.z1 > z - near))) continue;
+        item(k, x, y, z, Math.floor(b.rand() * 4)); n++;
+      }
+      const desks = fixed.filter(c => !c.rad && !c.heap && c.y1 > .38 && c.y1 < 1.35 && c.x1 - c.x0 > .28 && c.z1 - c.z0 > .28);
+      for (let n = 0, t = 0; n < top && t < top * 40 && desks.length; t++) { // 机や台の上
+        const c = pickOne(desks), k = pickOne(kinds), q = ITEMS[k], X = c.x1 - c.x0 - q.r * 2 - .03, Z = c.z1 - c.z0 - q.r * 2 - .03; if (X < 0 || Z < 0) continue; const x = c.x0 + q.r + .015 + b.rand() * X, z = c.z0 + q.r + .015 + b.rand() * Z; if (!free(x, z, q.r) || overlaps(x, c.y1, z, q.r + .008, q.h)) continue;
+        item(k, x, c.y1, z, Math.floor(b.rand() * 4)); n++;
+      }
+    },
+    /** 壁の低い所に、紙や札を貼る。faces = [[向き, 面の位置, 横の始まり, 横の終わり], ...]。向きは面の正面 */
+    papers(n, faces, { low = .14, high = 1.1, wood = false } = {}) {
+      const done = []; for (let i = 0, t = 0; i < n && t < n * 40; t++) {
+        const [dir, at, a, e] = pickOne(faces), side = dir === 'n' || dir === 's', f = dir === 's' || dir === 'e' ? 1 : -1, w = wood ? .07 + b.rand() * .05 : .1 + b.rand() * .11, h = wood ? .17 + b.rand() * .08 : w * (1.15 + b.rand() * .3), u = a + w + b.rand() * (e - a - w * 2), y = low + b.rand() * (high - low), T = wood ? .014 : .006, k = pickOne(wood ? ['wood', 'sand', 'bark'] : ['cream', 'cream', 'yellow', 'pink', 'teal', 'sand']);
+        if (done.some(q => q[0] === dir && q[1] === at && Math.abs(q[2] - u) < (q[4] + w) / 2 + .02 && Math.abs(q[3] - y) < Math.max(q[5], h) + .02)) continue;
+        const c = at + f * .05, [X, Z] = side ? [u, c] : [c, u], rx = side ? w / 2 : .03, rz = side ? .03 : w / 2; if (world.colliders.some(q => q.x0 < X + rx && q.x1 > X - rx && q.z0 < Z + rz && q.z1 > Z - rz && q.y0 < y + h && q.y1 > y)) continue;
+        const back = v => { const B = at - f * .02, [x, z] = side ? [v, B] : [B, v]; return [y, y + h].every(Y => world.colliders.some(q => q.x0 < x && q.x1 > x && q.z0 < z && q.z1 > z && q.y0 <= Y && q.y1 > Y)); }; if (!back(u - w / 2) || !back(u + w / 2)) continue; // うしろに壁がない所(出入口)には貼らない
+        if (world.lockers.some(([lx, , lz, lw, , ld, ldir]) => { const [p, r] = ldir === 'n' || ldir === 's' ? [lw, ld] : [ld, lw]; return Math.abs(lx - X) < p / 2 + rx && Math.abs(lz - Z) < r / 2 + rz; })) continue;
+        const put = (du, dy, v, ww, hh, d, m) => b.box(side ? u + du : at + f * v, y + dy, side ? at + f * v : u + du, side ? ww : d, hh, side ? d : ww, pat, { ...tint(m), solid: false });
+        put(0, 0, T / 2, w, h, T, k); const ink = pickOne(['ink', 'red', 'blue', 'green']); if (!wood && b.rand() < .5) put(0, h * .42, T + .002, w * .62, h * .4, .004, pickOne(['orange', 'teal', 'purple', 'red', 'green'].filter(v => v !== k))); else put(0, h * .7, T + .002, w * .6, h * .1, .004, ink); for (let j = 0; j < 2; j++) put(-w * .06 * j, h * (.24 - j * .14), T + .002, w * (.62 - j * .16), h * .06, .004, ink); done.push([dir, at, u, y, w, h]); i++;
+      }
+    },
+  };
+}

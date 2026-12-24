@@ -26,12 +26,17 @@
 | `b.locker(x, y, z, 幅, 高さ, 奥行, 正面の向き, 色)` | 扉つきのロッカーや棚。向きは `'n'`(-z) `'s'` `'e'` `'w'`。マップごとに1つだけ扉が開く(場所は毎回変わる) |
 | `b.carton(x, y, z, 一辺, 紙, テープ, 札)` | 段ボール箱 |
 | `b.vending` `b.stool` `b.barrel` `b.sack` `b.can` | 自動販売機、丸いす、たる、麻袋、絵の具のかん(`js/props.js`) |
+| `b.item(種類, x, y, z, 向き)` | 人と同じくらいの大きさの小物を1つ(`js/clutter.js`) |
+| `b.scatter({ floor, top, kinds, keep, base })` | 小物を床と台の上に自動で散らす。`keep` は置かない範囲 |
+| `b.papers(枚数, 面, { low, high, wood })` | 壁に小さな貼り紙。うしろに壁がある所だけに貼る |
 | `b.frame` `b.face` | 窓や絵の四角いふち、向きのある物の正面に部品をつける道具 |
 | `b.flower(x, z, 高さ, 茎, 花, 芯)` `b.tuft(x, z, 大きさ, 色)` | 花、草のかたまり |
 | `b.lamp(x, y, z, 色, 強さ, 距離)` | 灯り |
 | `b.spawn('hide' か 'seek', x, z)` | 開始位置 |
 
 模様は `js/textures.js` の `pattern()` で作ります。目地や板のすき間は、模様に合わせて自動で立体になります(`RELIEF` と `js/relief.js`)。CPUの通り道と隠れ場所、スポイトの色は自動で決まります。
+
+広い無地の面は隠れにくいので、`speckle` や、`deco`(タイル)、`knots`(板)、`worn`(れんがと石畳)、`lichen`(岩)の指定で細かい模様を足してください。
 
 マップの定義に `song: { scale: [音の高さ(Hz) ×8], beat: 1音の秒数, type: 'triangle' | 'square' | 'sine' }` を書くと、曲調を変えられます(省略可)。
 

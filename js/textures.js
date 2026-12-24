@@ -10,16 +10,31 @@ const shade = (h, k) => `rgb(${hexRgb(h).map(v => Math.max(0, Math.min(255, Math
 
 const spines = o => { const r = rng(o.seed || 13), out = []; for (let x = .01; x < .97;) { const w = Math.min(.05 + r() * .06, .99 - x), t = .1 + r() * .22; out.push([x, t, w - .004, 1 - t, r() * .4, Math.floor(r() * 60)]); x += w; } return out; };
 const clumps = o => { const n = o.n || 6, r = rng(o.seed || 4), out = []; for (let i = 0; i < n * n; i++) { const w = (.9 + r() * .7) / n, h = (.8 + r() * .6) / n; out.push([(i % n + r() * .9 - .3) / n, (Math.floor(i / n) + r() * .9 - .3) / n, w, h, r() * .6, Math.floor(r() * 99)]); } return out; };
+// 細かい模様。面の上に、人の体と同じくらいの大きさの柄を足す(立体の凹凸は増やさない)
+const specks = (g, S, r, n, cols, lo, hi) => { for (let i = 0; i < n; i++) { const x = r() * S, y = r() * S, q = S * (lo + r() * (hi - lo)); g.fillStyle = cols[Math.floor(r() * cols.length)]; const a = r() * 3; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -q && x + dx < S + q && y + dy > -q && y + dy < S + q) { g.beginPath(); g.ellipse(x + dx, y + dy, q, q * .6, a, 0, 7); g.fill(); } } };
+const motif = (g, k, x, y, q) => { // k = 柄の番号。中心 x, y、大きさ q
+  g.beginPath(); if (k === 0) for (let i = 0; i < 5; i++) { const a = i * 1.257; g.moveTo(x + Math.cos(a) * q * .5, y + Math.sin(a) * q * .5); g.arc(x + Math.cos(a) * q * .32, y + Math.sin(a) * q * .32, q * .2, 0, 7); }
+  else if (k === 1) { g.moveTo(x, y - q * .5); g.lineTo(x + q * .36, y); g.lineTo(x, y + q * .5); g.lineTo(x - q * .36, y); } else if (k === 2) { for (let i = 0; i < 3; i++) { g.moveTo(x - q * .1 + i * q * .3 - q * .12, y); g.arc(x - q * .3 + i * q * .3, y, q * .18, Math.PI, 0); } }
+  else { g.rect(x - q * .4, y - q * .4, q * .34, q * .34); g.rect(x + q * .06, y - q * .4, q * .34, q * .34); g.rect(x - q * .4, y + q * .06, q * .34, q * .34); g.rect(x + q * .06, y + q * .06, q * .34, q * .34); } g.fill();
+};
 // 模様の一覧。c は色の配列、S は canvas の一辺(px)
 const PAINT = {
   flat(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); },
+  // 小物用の色見本。色を横に並べる
+  palette(g, S, c) { c.forEach((k, i) => { g.fillStyle = k; g.fillRect(i * S / c.length, 0, S / c.length + 1, S); }); },
+  // しっくい、布、金属など。まだらな色むらと小さな点。o.weave で布の織り目
+  speckle(g, S, c, o) { const r = rng(o.seed || 7); g.fillStyle = c[0]; g.fillRect(0, 0, S, S); specks(g, S, r, o.n || 90, c.slice(1), .008, o.big || .05); if (o.weave) { g.strokeStyle = o.weave; g.lineWidth = S / 170; for (let i = 0; i < 24; i++) { const y = (i + .5) * S / 24; g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.moveTo(y, 0); g.lineTo(y, S); g.stroke(); } } },
   tiles(g, S, c, o) {
     const n = o.n || 4, q = S / n, r = rng(o.seed || 3);
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const base = o.checker ? c[1 + (x + y) % (c.length - 1)] : c[1 + Math.floor(r() * (c.length - 1))];
       g.fillStyle = shade(base, .97 + r() * .05); g.fillRect(x * q + 2, y * q + 2, q - 4, q - 4);
+      if (o.deco) { // deco = 1辺に並べる柄の数。色はタイルと近い色
+        const m = o.deco, e = (q - 8) / m, k = (x * 3 + y * 5) % 4; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { g.fillStyle = (i + j) % 2 ? shade(base, .86) : shade(c[1 + (x + y + i) % (c.length - 1)], (i * 2 + j) % 3 ? .93 : 1.05); motif(g, (k + (i + j) % 2) % 4, x * q + 4 + (i + .5) * e, y * q + 4 + (j + .5) * e, e * .82); }
+      }
     }
+    if (o.deco) { const u = rng(8); specks(g, S, u, 70, ['rgba(90,60,40,.16)', 'rgba(255,255,255,.3)'], .003, .008); }
   },
   planks(g, S, c, o) {
     const n = o.n || 4, q = S / n, r = rng(o.seed || 5);
@@ -28,7 +43,9 @@ const PAINT = {
       g.strokeStyle = 'rgba(60,25,10,.13)'; g.lineWidth = 2;
       for (let k = 0; k < 3; k++) { const y = i * q + q * (.2 + k * .28); g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }
       g.fillStyle = 'rgba(50,20,10,.5)'; g.fillRect(0, i * q, S, 2); g.fillRect(r() * S, i * q, 2, q);
+      if (o.knots) { const u = rng(31 + i); for (let k = 0; k < o.knots; k++) { const x = (.08 + (k + u() * .7) / o.knots * .84) * S, y = (i + .3 + u() * .4) * q, w = Math.min(q * .3, S * .035) * (.7 + u() * .5); for (let j = 3; j > 0; j--) { g.fillStyle = shade(c[i % c.length], j % 2 ? .8 : .93); g.beginPath(); g.ellipse(x, y, w * j * .55, w * j * .3, 0, 0, 7); g.fill(); } g.strokeStyle = shade(c[i % c.length], .78); g.lineWidth = 1.4; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(Math.max(0, x - w * 4), y + s * w * .3); g.quadraticCurveTo(x, y + s * w * 1.7, Math.min(S, x + w * 4), y + s * w * .3); g.stroke(); } } g.fillStyle = 'rgba(50,25,15,.4)'; for (const x of [.03, .53]) { g.beginPath(); g.arc(x * S, (i + .5) * q, S * .006, 0, 7); g.fill(); } }
     }
+    if (o.paper) for (let y = 0; y < o.paper; y++) for (let x = 0; x < o.paper; x++) { const e = S / o.paper; g.fillStyle = shade(c[(x + y) % c.length], (x + y) % 2 ? .87 : .93); motif(g, (x + y * 2) % 4 === 0 ? 0 : (x + y) % 2 ? 1 : 3, (x + .5) * e, (y + .5) * e, e * .7); } // 壁紙の柄
   },
   stripes(g, S, c, o) {
     const n = o.n || c.length; g.save(); if (o.h) { g.translate(S, 0); g.rotate(Math.PI / 2); }
@@ -40,6 +57,7 @@ const PAINT = {
       const k = (((x + 3) % 3) + y * 3) % (c.length - 1); g.fillStyle = c[1 + k];
       g.fillRect(x * w + (y % 2 ? w / 2 : 0) + 2, y * q + 2, w - 4, q - 4);
     }
+    if (o.worn) specks(g, S, r, 130, [shade(c[1], .8), shade(c[2], 1.18), shade(c[3], .86), shade(c[0], .95)], .006, .022); // 欠けや色むら
   },
   cobble(g, S, c, o) {
     const n = 5, q = S / n, r = rng(o.seed || 11); g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
@@ -47,6 +65,7 @@ const PAINT = {
       g.fillStyle = c[1 + Math.floor(r() * (c.length - 1))]; g.beginPath();
       g.roundRect(x * q + 3, y * q + 3, q - 6, q - 6, q * .28); g.fill();
     }
+    if (o.worn) specks(g, S, r, 150, [shade(c[1], .86), shade(c[2], 1.12), shade(c[3 % c.length], .9), shade(c[0], 1.1)], .005, .02);
   },
   dots(g, S, c, o) {
     const n = o.n || 4, q = S / n; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
@@ -80,7 +99,7 @@ const PAINT = {
   rock(g, S, c, o) {
     const r = rng(o.seed || 9); g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.globalAlpha = .5;
     for (let i = 0; i < 60; i++) { const x = r() * S, y = r() * S, q = S * (.03 + r() * .1); g.fillStyle = c[1 + i % (c.length - 1)]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.beginPath(); g.ellipse(x + dx, y + dy, q, q * .6, i, 0, 7); g.fill(); } }
-    g.globalAlpha = 1;
+    g.globalAlpha = 1; if (o.lichen) specks(g, S, r, 60, o.lichen, .006, .026); // 岩についた苔
   },
   // 地球儀
   globe(g, S, c) {
@@ -92,7 +111,7 @@ const PAINT = {
     for (const [x, y, w, h, , k] of spines(o)) { g.fillStyle = c[1 + k % (c.length - 1)]; g.fillRect(x * S, y * S, w * S, h * S); g.fillStyle = 'rgba(255,248,225,.75)'; if (k % 3) g.fillRect((x + w * .2) * S, (y + h * .2) * S, w * .6 * S, h * (k % 2 ? .1 : .22) * S); }
   },
   rings(g, S, c) { for (let i = 0; i < 9; i++) { g.fillStyle = c[i % 2 ? 1 : 0]; g.beginPath(); g.arc(S / 2 + i, S / 2 - i * .6, S * (.72 - i * .078), 0, 7); g.fill(); } },
-  check(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.globalAlpha = .55; g.fillStyle = c[1]; for (let i = 0; i < 4; i += 2) { g.fillRect(i * S / 4, 0, S / 4, S); g.fillRect(0, i * S / 4, S, S / 4); } g.globalAlpha = 1; },
+  check(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.globalAlpha = .55; g.fillStyle = c[1]; for (let i = 0; i < 4; i += 2) { g.fillRect(i * S / 4, 0, S / 4, S); g.fillRect(0, i * S / 4, S, S / 4); } g.globalAlpha = 1; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = shade((x >> 1) % 2 && (y >> 1) % 2 ? c[0] : c[1], (x + y) % 2 ? .9 : .8); g.globalAlpha = .5; motif(g, (x + y) % 2 ? 1 : 0, (x + .5) * S / 8, (y + .5) * S / 8, S / 13); } g.globalAlpha = 1; },
   noren(g, S, c) {
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
     for (let i = 1; i < 4; i++) g.fillRect(i * S / 4 - 2, S * .22, 4, S);
@@ -119,7 +138,7 @@ const cache = new Map();
 /** 素材を作る。size = 模様1枚が覆う長さ(m)。fit:true なら面いっぱいに1枚貼る。 */
 export function pattern(kind, colors, o = {}) {
   const key = JSON.stringify([kind, colors, o]); if (cache.has(key)) return cache.get(key);
-  const D = kind === 'flat' ? 4 : kind === 'mural' ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const D = kind === 'flat' ? 4 : kind === 'mural' || o.deco || o.paper ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.scale(S / D, S / D); PAINT[kind](g, D, colors, o);
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;

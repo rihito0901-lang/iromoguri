@@ -96,7 +96,7 @@ export class Body {
     this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.tex })); this.mesh.receiveShadow = true; this.mesh.userData.body = this; this.root.add(this.mesh);
     this.spot = new THREE.Mesh(spotGeo, spot); this.spot.position.y = .0015; this.root.add(this.spot);
     this.hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(.2, .25, .2, 18), hatMat), brim = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .05, 18), bandMat); top.position.y = .12; this.hat.add(top, brim); this.hat.visible = false; this.hat.scale.setScalar(.3 * K); this.root.add(this.hat);
-    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.reset();
+    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.flat = 0; this.face = null; this.reset();
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
@@ -121,15 +121,18 @@ export class Body {
   }
   setShape(i) { if (i === this.shape || !SHAPES[i]) return; this.from = this.shape; this.shape = i; this.t = 0; }
   setSeeker(v) { this.root.scale.setScalar(v ? 6.8 : 1); this.hat.visible = v; if (v && !this.pail) { this.pail = bucket(); this.pail.scale.setScalar(.17); this.root.add(this.pail); this.placed = false; } if (this.pail) this.pail.visible = v; }
+  /** 固まっている間、体の光の当たり方をまわりの面にそろえる。n = 触れている壁や床の向き(世界の x, y, z)、yaw = 体の向き。low より下は、うしろに床が見えるので床にそろえる */
+  blendInto(n, yaw, low = 0) { this.low = low; const c = Math.cos(yaw), q = Math.sin(yaw); this.face = [n[0] * c - n[2] * q, n[1], n[0] * q + n[2] * c]; this.placed = false; }
   update(dt, speed = 0) {
+    const goal = this.locked && this.face ? 1 : 0, still = this.flat === goal; this.flat = goal > this.flat ? Math.min(1, this.flat + dt * 4) : Math.max(goal, this.flat - dt * 8);
     const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 6;
-    if (this.t < 1 || !this.placed || this.amp || this.swung) {
+    if (this.t < 1 || !this.placed || this.amp || this.swung || !still) {
       this.t = Math.min(1, this.t + dt * 6); const a = SHAPES[this.from], b = SHAPES[this.shape], k = this.t * this.t * (3 - 2 * this.t), P = this.geo.attributes.position, N = this.geo.attributes.normal;
-      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
+      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; if (this.flat) { const j = i % 3, w = this.low ? Math.max(0, Math.min(1, .5 + (b.pos[i - j + 1] - this.low) / .008)) : 1; N.array[i] += (this.face[j] * w + (j === 1 ? 1 - w : 0) - N.array[i]) * this.flat; } } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
 const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.hat.rotation.x = 0; if (b.lie) { const q = partPoint(b, PARTS[0], 0, 1); this.hat.position.set(q[0], q[1], q[2] + .02 * K); this.hat.rotation.x = -Math.PI / 2; } if (this.pail) { const q = b.lie ? [.046, .034, -.02] : partPoint(b, PARTS[2], .25, 1); this.pail.position.set(...q); } this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
     }
     // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
-    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .02;
+    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .02 && !this.locked;
     this.mesh.position.y = mv ? Math.abs(Math.sin(this.walk)) * .02 * K : 0;
   }
   dispose() { this.geo.dispose(); this.tex.dispose(); this.mesh.material.dispose(); this.root.removeFromParent(); }

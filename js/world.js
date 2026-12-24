@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { rng } from './textures.js';
 import { props } from './props.js';
+import { clutter } from './clutter.js';
 import { reliefBox, reliefCyl, waves } from './relief.js';
 
 const CELL = .5;
@@ -33,6 +34,7 @@ export class World {
     // geo は当たりや色読み用の簡単な形、look は画面に出す凹凸のある形
     this.looks = [];
     const put = (geo, look, pat, x, y, z, o = {}) => {
+      if (o.tint !== undefined) for (const g of [geo, look]) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, o.tint, .5); } // 色見本の1色だけを使う
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
       m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } if (o.look !== false) this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
     };
@@ -68,7 +70,7 @@ export class World {
         const pts = []; for (let l = 0; l < layers; l++) for (let i = r + l * r; i <= w - r - l * r + .001; i += r * 2) for (let k = r + l * r; k <= d - r - l * r + .001; k += r * 2) pts.push([x - w / 2 + i, y + r * .8 + l * r * 1.4, z - d / 2 + k]);
         const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 9, 7), pat.three, pts.length), t = new THREE.Matrix4(), c = new THREE.Color();
         pts.forEach((p, i) => { m.setMatrixAt(i, t.makeTranslation(...p)); m.setColorAt(i, c.set(colors[Math.floor(b.rand() * colors.length)])); });
-        for (let l = 0; l < layers; l++) solid(x, y, z, w - l * r * 2, r * 1.7 + l * r * 1.4, d - l * r * 2);
+        for (let l = 0; l < layers; l++) { solid(x, y, z, w - l * r * 2, r * 1.7 + l * r * 1.4, d - l * r * 2); this.colliders.at(-1).heap = true; }
         m.computeBoundingSphere(); m.computeBoundingBox(); this.shown.push(m); m.receiveShadow = true; this.group.add(m); this.pick.push(m); return m;
       },
       table: (x, z, w, d, h, top, leg, y = 0) => { b.box(x, y + h - .05, z, w, .05, d, top); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(x + i * (w / 2 - .05), y, z + k * (d / 2 - .05), .05, h - .05, .05, leg); },
@@ -90,7 +92,7 @@ export class World {
         for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);
       },
     };
-    return Object.assign(b, props(b));
+    return Object.assign(b, props(b), clutter(b, this));
   }
 
   // ---- 当たり判定 ----
@@ -188,10 +190,10 @@ export class World {
     }
   }
   /** 当たり判定だけを相手にした速い光線。何かに当たるまでの距離を返す */
-  cast(o, d, max, boxes) {
+  cast(o, d, max, boxes, big) { // big = 小物(人と同じくらいの大きさの物)は無視する
     let best = max;
     for (const c of this.colliders) {
-      if (boxes && c.rad) continue; let t0 = 0, t1 = best;
+      if (boxes && c.rad || big && c.small) continue; let t0 = 0, t1 = best;
       for (const [a, b, p, v] of [[c.x0, c.x1, o.x, d.x], [c.y0, c.y1, o.y, d.y], [c.z0, c.z1, o.z, d.z]]) {
         if (Math.abs(v) < 1e-9) { if (p < a || p > b) { t1 = -1; break; } continue; }
         let m = (a - p) / v, n = (b - p) / v; if (m > n) [m, n] = [n, m]; if (m > t0) t0 = m; if (n < t1) t1 = n; if (t0 > t1) break;
@@ -215,7 +217,7 @@ export class World {
   }
   /** 両側か頭の上がふさがった、狭い隙間にいるか。half は体の大きさの半分 */
   tight(p, half) {
-    const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .4);
+    const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .4, false, true);
     return L(1, 0, 0) + L(-1, 0, 0) < .36 || L(0, 0, 1) + L(0, 0, -1) < .36 || L(0, 1, 0) < half[1] + .1;
   }
   /** 見た目の面に光線を当て、その場所の塗り色を読む */
@@ -231,7 +233,7 @@ export class World {
     let best = null; for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const t = this.cast({ x: p.x, y: p.y + h, z: p.z }, { x, y: 0, z }, max, true); if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
     }
-    for (const c of this.colliders) if (c.rad && p.y + h > c.y0 && p.y + h < c.y1) { const d = Math.hypot(p.x - c.cx, p.z - c.cz), t = d - c.rad(p.y + h); if (t > 0 && t < max && (!best || t < best.dist)) best = { nx: (p.x - c.cx) / d, nz: (p.z - c.cz) / d, dist: t }; }
+    for (const c of this.colliders) if (c.rad && p.y + h > c.y0 && p.y + h < c.y1) { const d = Math.hypot(p.x - c.cx, p.z - c.cz), t = d - c.rad(p.y + h); if (t > 0 && t < max && (!best || t < best.dist)) best = { nx: (p.x - c.cx) / d, nz: (p.z - c.cz) / d, dist: t, ny: c.ball ? (p.y + h - (c.y0 + c.y1) / 2) / c.R : 0 }; }
     for (const [x, z, t] of [[1, 0, this.W / 2 - p.x], [-1, 0, p.x + this.W / 2], [0, 1, this.D / 2 - p.z], [0, -1, p.z + this.D / 2]]) if (t < max && (!best || t < best.dist)) best = { nx: -x, nz: -z, dist: t };
     return best;
   }

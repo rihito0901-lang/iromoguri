@@ -21,9 +21,11 @@ input:not([type=range]){min-height:44px;width:100%;border:2px solid #2b1c3340;bo
 #invite{white-space:nowrap}header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}h2{font-size:26px}
 h2.small{font:700 15px/1.3 "Zen Maru Gothic",sans-serif}#roomcode{display:flex;gap:4px;margin-top:4px}#roomcode[hidden]{display:none}#roomcode span{width:36px;height:42px;display:grid;place-items:center;background:#fff;border:3px solid var(--ink);border-radius:9px;font:400 23px/1 "Dela Gothic One",sans-serif}
 #members{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}#members li{background:#fff;border-radius:99px;padding:4px 12px}#members li.me{background:var(--sun)}
-#settings{display:grid;gap:12px}#maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-#maps button{padding:0 0 8px;text-align:left;overflow:hidden;border:3px solid transparent}#maps button[aria-pressed=true]{border-color:var(--hot)}
-#maps i{display:grid;grid-template-columns:3fr 2fr 1fr 2fr;height:44px;margin-bottom:6px}#maps b,#maps small{display:block;padding:0 10px}#maps small{font-weight:500;font-size:13px;line-height:1.4}
+#settings{display:grid;gap:12px}#maps{position:relative;width:100%;max-width:min(460px,76vh);margin:0 auto}
+#cards{position:relative;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:var(--ink);touch-action:pan-y}#cards>div{position:absolute;inset:0;display:grid}#cards>div[hidden]{display:none}#cards img{width:100%;height:100%;min-height:0;object-fit:cover;display:block;pointer-events:none}
+#cards.random>div{grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr}#cards.random::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;font:400 110px/1 "Dela Gothic One",sans-serif;color:var(--sun);-webkit-text-stroke:14px var(--ink);paint-order:stroke fill}
+#maptitle{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 16px 9px;border-radius:0 0 18px 18px;background:var(--ink);color:var(--paper);pointer-events:none}#maptitle b{font:400 21px/1.3 "Dela Gothic One",sans-serif}#maptitle span{font-size:14px}
+#maps button{position:absolute;z-index:1;top:calc(50% - 50px);width:44px;height:64px;font-size:20px;background:var(--hot);color:#fff}#mapl{left:-8px}#mapr{right:-8px}.guest #maps button{display:none}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 12px}.opts label{font-size:14px}.opts select{width:100%;min-height:44px;border-radius:12px;border:2px solid #2b1c3340;background:#fff;padding:4px 8px;font-size:16px}
 .guest #settings{pointer-events:none;opacity:.75}.guest #start,body:not(.guest) #waiting{display:none}#waiting{margin:0}
 #hud{display:none;position:fixed;inset:0;pointer-events:none}[data-screen=play] #hud{display:block}#hud button,#palette{pointer-events:auto}

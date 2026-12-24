@@ -107,7 +107,7 @@ function points(b) {
 }
 function setPhase(m) {
   const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return; $('here').hidden = true;
-  if (m.phase === 'prep') { fude.restart(); if (G.role !== 'seek') banner(G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast('場所を決めて「ぬる」で体に色をつけよう', 4500); }
+  if (m.phase === 'prep') { fude.restart(); if (G.role !== 'seek') banner(G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast(`${world.def.name}。場所を決めて「ぬる」で体に色をつけよう`, 4500); }
   if (m.phase === 'hunt') { if (G.role === 'seek') { paintMode(false); view.yaw = self.yaw; takeSkin(); } banner('さがせ!'); sfx('go'); view.pitch = G.role === 'seek' ? 0 : view.pitch; }
   if (m.phase === 'result') { document.exitPointerLock?.(); paintMode(false); showResult(m.res); }
   if (m.phase === 'lobby') { clearBodies(); screen('lobby'); drawLobby(); }
@@ -116,12 +116,18 @@ function drawCount() { const h = G.ps.filter(p => p.role === 'hide').length, s =
 
 // ---- ロビー ----
 const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[60, '1分'], [90, '90秒'], [120, '2分'], [180, '3分'], [240, '4分'], [300, '5分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['level', 'CPUの強さ', [['easy', 'よわい'], ['normal', 'ふつう'], ['hard', 'つよい']]], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
-$('maps').append(...MAPS.map(m => { const b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'), s = document.createElement('small'); m.swatch.forEach(c => { const e = document.createElement('span'); e.style.background = c; i.append(e); }); n.textContent = m.name; s.textContent = m.note; b.append(i, n, s); b.dataset.id = m.id; b.onclick = () => { sfx('tap'); G.send({ t: 'set', v: { map: m.id } }); }; return b; }));
+// マップ選びは1枚ずつ。数が増えても、下の設定の位置は変わらない
+const CHOICES = [...MAPS.map(m => m.id), 'random'], turnMap = d => { if (!G?.host) return; sfx('tap'); const n = CHOICES.length; G.send({ t: 'set', v: { map: CHOICES[(CHOICES.indexOf(G.set.map) + d + n) % n] } }); };
+$('mapl').onclick = () => turnMap(-1); $('mapr').onclick = () => turnMap(1);
+const photo = m => { const i = new Image(); i.src = `img/${m.id}.jpg`; i.alt = ''; i.draggable = false; return i; };
+$('cards').append(...CHOICES.map(id => { const c = document.createElement('div'); c.dataset.id = id; c.append(...id === 'random' ? MAPS.map(photo) : [photo(mapById(id))]); return c; })); // ランダムは全部の写真を並べる
+{ let x0 = null; const c = $('cards'); c.onpointerdown = e => { x0 = e.clientX; }; c.onpointerup = e => { if (x0 !== null && Math.abs(e.clientX - x0) > 40) turnMap(e.clientX < x0 ? 1 : -1); x0 = null; }; c.onpointercancel = () => { x0 = null; }; }
+function drawMap() { const id = G.set.map, rnd = id === 'random'; for (const c of $('cards').children) c.hidden = c.dataset.id !== id; $('cards').classList.toggle('random', rnd); $('mapname').textContent = rnd ? 'ランダム' : mapById(id).name; $('mapno').textContent = `${CHOICES.indexOf(id) + 1} / ${CHOICES.length}`; }
 $('opts').append(...OPTS.map(([k, t, L]) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = t; s.id = 'o-' + k; L.forEach(([v, n]) => s.add(new Option(n, v))); s.onchange = () => G.send({ t: 'set', v: { [k]: typeof L[0][0] === 'number' ? +s.value : s.value } }); l.append(s); return l; }));
 function drawLobby() {
   const secret = !G.practice && !G.open; $('roomname').textContent = G.practice ? 'ひとり練習' : G.open ? 'だれでも部屋' : '部屋コード'; $('roomname').classList.toggle('small', secret); $('roomcode').hidden = !secret; if (secret && $('roomcode').dataset.c !== G.code) { $('roomcode').dataset.c = G.code; $('roomcode').ariaLabel = `部屋コード ${G.code}`; $('roomcode').replaceChildren(...[...G.code].map(c => { const e = document.createElement('span'); e.textContent = c; return e; })); } $('invite').hidden = G.practice || G.open; $('stay').hidden = !G.host || G.practice; $('o-role').parentNode.hidden = !G.practice;
   $('members').replaceChildren(...G.ps.filter(p => !p.bot).map(p => { const l = document.createElement('li'); l.textContent = p.name + (p.score ? ` ${p.score}点` : ''); l.className = p.id === G.id ? 'me' : ''; return l; }));
-  for (const b of $('maps').children) b.setAttribute('aria-pressed', b.dataset.id === G.set.map); for (const [k] of OPTS) $('o-' + k).value = G.set[k];
+  drawMap(); for (const [k] of OPTS) $('o-' + k).value = G.set[k];
 }
 $('invite').onclick = async () => { const url = `${location.origin}${location.pathname}?r=${G.code}&openExternalBrowser=1`; // LINEで開いたときに、SafariやChromeで開かせる印
   try { if (navigator.share) await navigator.share({ title: 'いろもぐり', text: `いろもぐりで遊ぼう! 部屋コード ${G.code}`, url }); else { await navigator.clipboard.writeText(url); $('invite').textContent = 'コピーしました'; setTimeout(() => $('invite').textContent = '招待リンク', 1800); } } catch {} };
@@ -269,7 +275,7 @@ function orbit(t, h) {
 let prev = performance.now(), sent = 0, frame = 0, slow = 0, tickS = -1;
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world) return;
-  if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); if (ratio < 1.2) world.sun.castShadow = false; resize(); slow = .02; } }
+  if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); resize(); slow = .02; } }
   if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt);
   if (B.dataset.screen === 'play' && waiting() && !painting) { fude.play(raw); if (frame % 60) return; } shadow.draw(gl, scene, world.sun.position, cam.position, [...bodies.values(), ...demo]); gl.render(scene, cam); // 待ち時間は、うしろに隠れている3Dをほとんど描かない
 }
@@ -302,7 +308,8 @@ function titleScene() {
   [[-4.6, -.42, N + 1, 1.4, 1], [-4.4, .03, 0, 1.6, 1], [-4.6, .47, N * 3 + 2, 1.75, 1], [-5.5, -.24, N * 4, 1.5, 0], [-5.6, .28, N * 2 + 2, 1.6, 0]].forEach(([x, z, sh, yaw, half]) => { const b = new Body(), k = 1.5, eye = V(-2.9, .7, 0), d = V(0, 0, 0); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.scale.setScalar(k); b.root.position.set(x, 0, z); b.root.rotation.y = yaw;
     for (const { p, l } of facing({ x, y: 0, z, yaw, sh, k }, eye, 700)) { if (half && l[0] > 0) continue; d.copy(p).sub(eye).normalize(); const q = world.color(p.clone().addScaledVector(d, .01), d).rgb; b.apply([1, sh, ...l.map(v => Math.round(v * 10000)), 210, q[0] << 16 | q[1] << 8 | q[2]]); } demo.push(b); });
 }
-function idle(now) { const t = now / 9000; if (B.dataset.screen === 'lobby') { for (const b of demo) b.root.visible = false; cam.position.set(Math.sin(t) * 7, 5, Math.cos(t) * 6); cam.lookAt(0, .5, 0); if (G && world.def.id !== mapById(G.set.map).id) loadWorld(G.set.map); return; } for (const b of demo) { b.root.visible = true; b.update(.016, 0); } const tall = innerWidth < innerHeight; cam.position.set((tall ? -2.75 : -3) + Math.sin(t) * .12, .75, Math.cos(t) * .15); cam.lookAt(-5, tall ? -.36 : .3, tall ? 0 : -.5); }
+let seenMap = '', mapAt = 0; // 矢印を続けて押している間は、うしろの景色を作り直さない
+function idle(now) { const t = now / 9000; if (B.dataset.screen === 'lobby') { for (const b of demo) b.root.visible = false; cam.position.set(Math.sin(t) * 7, 5, Math.cos(t) * 6); cam.lookAt(0, .5, 0); if (G && G.set.map !== seenMap) { seenMap = G.set.map; mapAt = now + 500; } if (G && seenMap !== 'random' && now > mapAt && world.def.id !== seenMap) loadWorld(seenMap); return; } for (const b of demo) { b.root.visible = true; b.update(.016, 0); } const tall = innerWidth < innerHeight; cam.position.set((tall ? -2.75 : -3) + Math.sin(t) * .12, .75, Math.cos(t) * .15); cam.lookAt(-5, tall ? -.36 : .3, tall ? 0 : -.5); }
 
 // ---- ボタン ----
 $('name').value = store.get('iro.name') || ''; if (!net.canOnline()) B.classList.add('offline');

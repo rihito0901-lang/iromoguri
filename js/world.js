@@ -66,6 +66,12 @@ export class World {
         let look = g.toNonIndexed(); if (pat.kind === 'leaf' || pat.kind === 'rock') { const rock = pat.kind === 'rock', q = x * 3.7 + z * 5.3; // 葉や岩: 1つずつ違うでこぼこの形にする
           const p = look.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), A = X / r, C = Y / r, D = Z / r, n = rock ? Math.sin(A * 3.1 + C * 2.3 + q) * .6 + Math.sin(D * 3.7 - C * 1.9 + q * 2) * .4 : Math.sin(A * 7 + C * 5 + q) * Math.sin(D * 8 - C * 4 + q) , s = 1 - (rock ? .055 : .045) * (1 + n); p.setXYZ(i, X * s, Y * s, Z * s); } look.computeVertexNormals(); }
         return put(g, look, pat, x, y + r, z, o); },
+      // 浮き輪の形。y は底の高さ。stand = 'x' か 'z' で、その向きを正面にして立てる。穴の中には入れる
+      ring: (x, y, z, R, r, pat, stand, o = {}) => {
+        const g = new THREE.TorusGeometry(R, r, 12, 32), uv = g.attributes.uv, n = 12, Y = stand ? y + R + r : y + r; if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * R / pat.size)), uv.getY(i));
+        if (o.solid !== false) for (let i = 0; i < n; i++) { const a = (i + .5) / n * 2 * Math.PI, u = Math.cos(a) * R, v = Math.sin(a) * R, L = Math.PI * R / n, hu = r * .8 * Math.abs(Math.cos(a)) + L * Math.abs(Math.sin(a)) + r * .2, hv = r * .8 * Math.abs(Math.sin(a)) + L * Math.abs(Math.cos(a)) + r * .2; if (!stand) solid(x + u, y, z + v, hu * 2, r * 2, hv * 2); else if (stand === 'z') solid(x + u, Y + v - hv, z, hu * 2, hv * 2, r * 2); else solid(x, Y + v - hv, z + u, r * 2, hv * 2, hu * 2); }
+        return put(g, g.toNonIndexed(), pat, x, Y, z, stand === 'z' ? o : stand ? { ...o, ry: Math.PI / 2 } : { ...o, rx: Math.PI / 2 });
+      },
       // 果物などの小さな玉をまとめて並べる
       heap: (x, y, z, w, d, r, colors, pat, layers = 1) => {
         const pts = []; for (let l = 0; l < layers; l++) for (let i = r + l * r; i <= w - r - l * r + .001; i += r * 2) for (let k = r + l * r; k <= d - r - l * r + .001; k += r * 2) pts.push([x - w / 2 + i, y + r * .8 + l * r * 1.4, z - d / 2 + k]);
@@ -81,6 +87,24 @@ export class World {
       carton: (x, y, z, s, m, tape, label) => { b.box(x, y, z, s, s, s, m); const o = { solid: false, shadow: false }; b.box(x, y + s, z, s * .14, .004, s, tape, o); for (const k of [-1, 1]) b.box(x, y + s * .8, z + k * (s / 2 + .001), s * .14, s * .2, .004, tape, o); b.box(x - s * .26, y + s * .14, z + s / 2 + .001, s * .24, s * .2, .004, label, o); b.box(x + s / 2 + .001, y + s * .14, z + s * .26, .004, s * .2, s * .24, label, o); },
       lamp: (x, y, z, color, power, dist) => { const l = new THREE.PointLight(color, power, dist, 1.6); l.position.set(x, y, z); this.group.add(l); },
       spawn: (role, x, z, y = 0) => this.spawn[role].push([x, y, z]),
+      /** 間取りを文字の絵で作る。1文字 = 1m四方、1行目が北(-z)。
+       *  '#' = 壁、'+' = 出入口(上に壁が残る)、'n' = 壁の下のくぼみ(小さい人だけ入れる)、ほかの文字 = その部屋の床
+       *  rooms = { 文字: { floor, wall } }、trim = 幅木など、jamb = 出入口の内側。さがす人が通る所は2マス以上あける */
+      plan: (rows, h, rooms, trim, jamb) => {
+        const { W, D } = this, DOOR = 2.4, HOLE = .92, cell = (i, k) => rows[k]?.[i] ?? '#', from = c => c === '#' ? 0 : c === 'n' ? HOLE : c === '+' ? DOOR : h, X = i => i - W / 2, Z = k => k - D / 2;
+        const room = (i, k) => { const c = cell(i, k); if (rooms[c]) return rooms[c]; for (let r = 1; r < 4; r++) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) if (rooms[cell(i + a, k + b)]) return rooms[cell(i + a, k + b)]; return Object.values(rooms)[0]; };
+        const merge = (key, make) => { const used = new Set(); for (let k = 0; k < D; k++) for (let i = 0; i < W; i++) { const c = key(i, k), id = (a, b) => a + b * W; if (c == null || used.has(id(i, k))) continue; let w = 1, d = 1; while (i + w < W && key(i + w, k) === c && !used.has(id(i + w, k))) w++; for (;; d++) { let ok = k + d < D; for (let a = 0; ok && a < w; a++) ok = key(i + a, k + d) === c && !used.has(id(i + a, k + d)); if (!ok) break; } for (let a = 0; a < w; a++) for (let e = 0; e < d; e++) used.add(id(i + a, k + e)); make(c, X(i) + w / 2, Z(k) + d / 2, w, d); } };
+        merge((i, k) => cell(i, k) === '#' ? null : room(i, k).floor, (m, x, z, w, d) => b.box(x, -.4, z, w, .4, d, m, { solid: false, shadow: false, faces: ['py'] }));
+        merge((i, k) => from(cell(i, k)) < h ? from(cell(i, k)) : null, (y, x, z, w, d) => { solid(x, y, z, w, h - y, d); b.box(x, h - .1, z, w, .1, d, trim, { solid: false, pick: false, faces: ['py'] }); if (y) b.box(x, y, z, w, .1, d, jamb, { solid: false, faces: ['ny'] }); });
+        for (const s of [-1, 1]) { solid(0, 0, s * (D / 2 + .2), W + .8, h, .4); solid(s * (W / 2 + .2), 0, 0, .4, h, D); b.box(0, h - .1, s * (D / 2 + .2), W + .8, .1, .4, trim, { solid: false, pick: false, faces: ['py'] }); b.box(s * (W / 2 + .2), h - .1, 0, .4, .1, D, trim, { solid: false, pick: false, faces: ['py'] }); }
+        // 壁の面: 部屋ごとの模様で、まっすぐ続く所をひとつなぎにする
+        for (const [di, dk, face] of [[1, 0, 'nx'], [-1, 0, 'px'], [0, 1, 'nz'], [0, -1, 'pz']]) for (let line = 0; line < (di ? W : D); line++) {
+          let run = null; const T = .2, end = to => { if (!run) return; const { y0, y1, m } = run, S = v => from(di ? cell(line, v) : cell(v, line)) < y1 ? .05 : 0, s = run.s - S(run.s - 1), L = to + S(to) - s, mid = s + L / 2, /* 入り角では、となりの壁の中へ少しのばして、すき間から向こうが見えないようにする */ edge = di ? X(line + (di > 0 ? 1 : 0)) : Z(line + (dk > 0 ? 1 : 0)), v = edge + (di + dk) * T / 2, u = di ? Z(mid) : X(mid), put = (y, t, e, H, p, o) => b.box(di ? edge + (di + dk) * t : u, y, di ? u : edge + (di + dk) * t, di ? e : L + (o.solid === false && o.faces ? 0 : .06), H, di ? L + (o.faces ? 0 : .06) : e, p, o);
+            put(y0, T / 2, T, y1 - y0, m, { solid: false, shadow: false, faces: [face] }); if (!y0 && y1 > 1) put(-.06, -.015, .03, .2, trim, {}); if (y1 === h) put(h - .14, -.015, .03, .14, trim, { shadow: false }); run = null; };
+          for (let q = 0; q < (di ? D : W); q++) { const i = di ? line : q, k = di ? q : line, A = cell(i, k), y1 = from(A), y0 = from(cell(i + di, k + dk)); if (y0 >= y1) { end(q); continue; } const m = A === '+' && !y0 ? jamb : room(i, k).wall; if (run && (run.m !== m || run.y0 !== y0 || run.y1 !== y1)) end(q); if (!run) run = { m, y0, y1, s: q }; }
+          end(di ? D : W);
+        }
+      },
       // 部屋の床と外壁をまとめて作る
       // trim = 壁の下の幅木と、壁ぎわの細い柱の素材
       room: (floor, wall, h, trim, posts = []) => {

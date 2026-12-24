@@ -56,7 +56,8 @@ export class Host {
     const ps = this.list, k = Math.max(1, Math.min(ps.length - 1, S.seekers || Math.round(ps.length / 4))), order = ps.map(p => ({ p, w: p.seeks + Math.random() * .9 + (this.practice && !p.bot ? (S.role === 'seek' ? -99 : S.role === 'hide' ? 99 : 0) : 0) })).sort((a, b) => a.w - b.w);
     order.forEach(({ p }, i) => { p.role = i < k ? 'seek' : 'hide'; if (i < k) p.seeks++; });
     this.phase = 'prep'; this.round++; this.end = Date.now() + S.prep * 1000; this.warned = false;
-    const map = MAPS.find(m => m.id === S.map) || MAPS[0]; for (const p of ps) { p.ops = []; p.first = p.role; p.out = 0; p.bonus = 0; p.got = 0; p.brain = null; p.fin = null; p.s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0 }; }
+    const others = MAPS.filter(m => m.id !== this.pending), map = MAPS.find(m => m.id === S.map) || others[Math.floor(Math.random() * others.length)]; // ランダムは、前と同じマップを続けて選ばない
+    for (const p of ps) { p.ops = []; p.first = p.role; p.out = 0; p.bonus = 0; p.got = 0; p.brain = null; p.fin = null; p.s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0 }; }
     this.pending = map.id; this.luck = Math.floor(Math.random() * 1e6); this.all(this.startMsg()); // 画面側がこの時点で世界を作る
     const w = this.io.world(); let a = 0, b = 0; for (const p of ps) { const L = p.role === 'seek' ? w.spawn.seek : w.spawn.hide, i = p.role === 'seek' ? a++ : b++, q = L[i % L.length], o = Math.floor(i / L.length) * .8; Object.assign(p.s, { x: q[0] + o, y: q[1], z: q[2], yaw: Math.atan2(-q[0], -q[2]) }); }
     this.all({ t: 'place', at: Object.fromEntries(ps.map(p => [p.id, [p.s.x, p.s.y, p.s.z, p.s.yaw]])) }); this.lobby(); this.all(this.phaseMsg());

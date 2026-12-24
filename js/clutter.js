@@ -24,6 +24,13 @@ const ITEMS = {
   cone: { r: .045, h: .12, make(t) { t.cyl(0, 0, 0, .034, .04, 'bark', .04); t.cyl(0, .034, 0, .042, .036, 'brick', .03); t.cyl(0, .066, 0, .032, .038, 'bark', .006); } },
   pebbles: { r: .09, h: .07, make(t, c) { t.ball(-.03, -.03, 0, .05, 'grey'); t.ball(.045, -.03, .025, .038, c('grey', 'sand')); t.ball(.02, -.02, -.045, .028, 'grey'); } },
   fern: { r: .08, h: .17, make(t, c) { for (let i = 0; i < 7; i++) t.cyl(Math.sin(i * .9) * .042, 0, Math.cos(i * .9) * .042, .014, .08 + i % 3 * .035, c('leaf', 'green'), .002); } },
+  vase: { r: .055, h: .17, make(t, c) { const k = c('blue', 'brick', 'teal', 'purple', 'sand'); t.cyl(0, 0, 0, .026, .012, 'ink'); t.cyl(0, .01, 0, .026, .05, k, .046); t.cyl(0, .058, 0, .046, .014, 'cream'); t.cyl(0, .07, 0, .046, .05, k, .018); t.cyl(0, .118, 0, .018, .02, k, .03); } },
+  shapes: { r: .08, h: .15, make(t, c) { t.box(0, 0, 0, .12, .025, .12, 'cream'); t.box(0, .025, 0, .062, .06, .062, c('red', 'blue', 'yellow')); t.ball(0, .082, 0, .03, c('orange', 'teal', 'purple')); } },
+  easel: { r: .08, h: .16, make(t, c) { t.box(0, .03, 0, .11, .1, .008, 'cream'); t.box(0, .045, .005, .088, .035, .003, c('blue', 'teal', 'green')); t.box(0, .08, .005, .088, .035, .003, c('orange', 'yellow', 'pink')); for (const s of [-1, 1]) t.box(s * .04, 0, -.008, .009, .15, .009, 'bark'); t.box(0, .022, .006, .12, .009, .02, 'bark'); t.box(0, 0, -.045, .009, .09, .009, 'bark'); t.box(0, .082, -.028, .009, .009, .04, 'bark'); } },
+  coins: { r: .06, h: .05, make(t) { [[0, 0, 5], [.04, .012, 3], [-.034, .024, 2], [.004, -.04, 2]].forEach(([u, v, n]) => { for (let i = 0; i < n; i++) t.cyl(u + (i % 2) * .003, i * .008, v, .019, .007, 'yellow', .018); }); } },
+  potion: { r: .045, h: .14, make(t, c) { t.ball(0, -.004, 0, .038, c('green', 'purple', 'red', 'teal')); t.cyl(0, .062, 0, .013, .04, 'cream'); t.cyl(0, .1, 0, .017, .014, 'wood'); } },
+  candle: { r: .045, h: .13, make(t) { t.cyl(0, 0, 0, .036, .01, 'grey', .04); t.cyl(0, .01, 0, .017, .08, 'cream'); t.cyl(0, .088, 0, .008, .026, 'orange', .001); } },
+  bones: { r: .1, h: .06, make(t) { t.rod(0, 0, 0, .011, .14, 'cream'); for (const s of [-1, 1]) for (const v of [-1, 1]) t.ball(s * .07, 0, v * .011, .013, 'cream'); t.rod(.01, .022, .03, .009, .11, 'sand'); } },
   twig: { r: .13, h: .05, make(t) { t.rod(0, 0, 0, .016, .24, 'bark'); t.cyl(.04, .02, 0, .009, .05, 'bark', .005); t.cyl(-.05, .02, .004, .008, .035, 'bark', .004); } },
 };
 

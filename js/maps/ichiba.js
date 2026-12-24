@@ -18,7 +18,7 @@ export default {
       const cl = k % 2 ? green : crate; b.box(x, 0, z, 3.8, .85, 1.1, cl);
       for (let i = 0; i < 3; i++) { b.box(x - 1.25 + i * 1.25, .85, z, 1.15, .14, 1, pole); b.heap(x - 1.25 + i * 1.25, .95, z, 1.08, .92, .13, fruit[(k + i) % 5], plain, 2); }
       for (const s of [-1, 1]) b.box(x + s * 1.95, 0, z - dirZ * .9, .14, 2.6, .14, pole);
-      b.box(x, 0, z - dirZ * 1.04, 3.8, 2.2, .16, awn[k % 4]); b.box(x, 2.5, z, 4.3, .1, 2.5, awn[k % 4], { rx: dirZ * .16 });
+      b.box(x, 0, z - dirZ * 1.04, 3.8, 2.2, .118, awn[k % 4]); b.box(x, 2.5, z, 4.3, .1, 2.5, awn[k % 4], { rx: dirZ * .16 });
       b.ball(x + 1.5, 2, z + dirZ * .7, .2, glow); b.cyl(x + 1.5, 2.36, z + dirZ * .7, .1, .06, black, V); b.cyl(x + 1.5, 1.98, z + dirZ * .7, .09, .05, black, V); // ちょうちん
       for (const s of [-1, 1]) b.box(x + s * 1.95, 0, z + dirZ * .62, .1, 2.42, .1, pole); b.box(x, .85, z + dirZ * .57, 3.8, .16, .05, pole); // 手前の柱と台のふち
     };
@@ -41,8 +41,8 @@ export default {
     b.box(10.4, .75, -2.2, 2.2, .08, 3.4, deck); for (const s of [-1, 1]) { b.box(10.4 + s * 1.06, .83, -2.2, .08, .5, 3.4, steel); b.box(10.4, .83, -2.2 + s * 1.66, 2.04, .5, .08, steel); for (const z of [-3.6, -2.2, -.8]) b.box(10.4 + s * 1.11, .8, z, .04, .55, .08, metal, V); } b.box(10.9, .83, -3.3, .7, .6, .7, crate); b.box(9.85, .83, -3.4, .6, .35, .6, green); // 中が空の荷台
     for (const s of [-1, 1]) for (const z of [-4.6, -1.4]) b.cyl(10.4 + s * 1.05, .27, z, .42, .3, black, { rz: -s * Math.PI / 2 }); for (const s of [-1, 1]) for (const z of [-4.6, -1.4]) { b.cyl(10.4 + s * 1.05, .26, z, .22, .32, metal, { ...V, rz: -s * Math.PI / 2 }); b.cyl(10.4 + s * 1.05, .245, z, .09, .35, black, { ...V, rz: -s * Math.PI / 2 }); }
     const sheet = (x, y, z, w, h, d) => { // 荷物にかけたシート。すそは広がり、ロープで止めてある
-      b.box(x, y, z, w, h, d, tarp); b.box(x, y, z, w + .1, .1, d + .1, blue); b.box(x, y + .1, z, w + .05, .05, d + .05, tarp);
-      for (const s of [-1, 1]) { b.box(x + s * w * .28, y, z, .05, h + .02, d + .05, rope, V); for (const k of [-1, 1]) { b.cyl(x + s * w / 2, y, z + k * d / 2, .1, h * .86, tarp, { top: .02 }); b.cyl(x + s * w * .28, y + .02, z + k * (d / 2 + .06), .035, .05, metal, V); } for (let i = 0; i < 4; i++) b.cyl(x + (i - 1.5) * w * .24 + s * .06, y, z + s * d / 2, .07, h * (.5 + (i % 3) * .14), blue, { top: .004 }); } b.box(x, y, z, w + .05, h + .02, .05, rope, V);
+      b.box(x, y, z, w, h, d, tarp); b.box(x, y, z, w + .1, .1, d + .1, blue); b.box(x, y + .1, z, w + .036, .05, d + .036, tarp);
+      for (const s of [-1, 1]) { b.box(x + s * w * .28, y, z, .05, h + .02, d + .05, rope, V); for (const k of [-1, 1]) { b.cyl(x + s * w / 2, y, z + k * d / 2, .1, h * .86, tarp, { top: .02 }); b.cyl(x + s * w * .28, y + .02, z + k * (d / 2 + .06), .035, .05, metal, V); } for (let i = 0; i < 4; i++) b.cyl(x + (i - 1.5) * w * .24 + s * .06, y, z + s * d / 2, .07, h * (.5 + (i % 3) * .14), blue, { top: .004 }); } b.box(x, y, z, w + .058, h + .026, .05, rope, V);
     };
     sheet(10.6, 0, 1.6, 3, 1.1, 1.6); sheet(10.2, 0, 8.8, 3.4, 1.3, 2); sheet(10.2, 1.3, 9.2, 2, .7, 1.2);
     for (const [x, z] of [[8.2, 9.8], [7.3, 9.95], [12.8, 8.6], [13.1, -6.6], [13.2, -5.7]]) b.sack(x, z, .4, .85, sack, rope);

@@ -57,7 +57,7 @@ export class World {
         if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) for (let i = 0; i < 10; i++) { const u = (i - 4.5) / 5 * r, c = Math.sqrt(r * r - (Math.max(0, Math.abs(u) - r / 10)) ** 2); solid(x, y + h / 2 - c, z + u, h, c * 2, r / 5); } // 横だおしの円柱は、丸みに沿って10枚に分ける
           else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); }
-        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain), pat, x, y + h / 2, z, o);
+        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain, r > .02 && (!!o.rz || y > .02)), pat, x, y + h / 2, z, o);
       },
       ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); const g = new THREE.SphereGeometry(r, r < .1 ? 8 : 16, r < .1 ? 6 : pat.kind === 'rock' ? 9 : 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
         let look = g.toNonIndexed(); if (pat.kind === 'leaf' || pat.kind === 'rock') { const rock = pat.kind === 'rock', q = x * 3.7 + z * 5.3; // 葉や岩: 1つずつ違うでこぼこの形にする
@@ -86,7 +86,7 @@ export class World {
         b.box(0, 0, -D / 2 - t / 2, W + t, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W + t, h, t, wall, { faces: ['nz', 'py'] });
         b.box(-W / 2 - t / 2, 0, 0, t, h, D + t, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D + t, wall, { faces: ['nx', 'py'] });
         for (const s of [-1, 1]) { b.box(0, -.06, s * (D / 2 - .015), W, .23, .03, trim); b.box(s * (W / 2 - .015), -.06, 0, .03, .23, D, trim); for (const k of [-1, 1]) b.box(s * (W / 2 - .03), -.06, k * (D / 2 - .03), .06, h + .06, .06, trim); }
-        if (wall.kind !== 'leaf') for (const s of [-1, 1]) { b.box(0, h, s * (D / 2 + t / 2), W + t * 2 + .1, .1, t + .1, trim); b.box(s * (W / 2 + t / 2), h, 0, t + .1, .1, D, trim); } // 壁の上のふち
+        if (wall.kind !== 'leaf') for (const s of [-1, 1]) { b.box(0, h, s * (D / 2 + t / 2), W + t * 2 + .1, .1, t + .1, trim); b.box(s * (W / 2 + t / 2), h, 0, t + .1, .1, D - .1, trim); } // 壁の上のふち
         for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);
       },
     };

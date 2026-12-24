@@ -39,7 +39,7 @@ export function reliefBox(w, h, d, pat, only) {
   return M.geo();
 }
 /** 円柱。上下のふち、板を並べたような縦みぞをつける */
-export function reliefCyl(top, r, h, seg, pat, plain) {
+export function reliefCyl(top, r, h, seg, pat, plain, under) {
   const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', n = groove ? Math.max(12, Math.round(2 * Math.PI * r / .11)) : seg, k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), vy = pat.fit ? h : pat.size, lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06);
   const lv = h < 1.6 && !plain ? [[0, 0], [lip, 0], [lip * 1.3, dent], [h - lip * 1.3, dent], [h - lip, 0], [h, 0]] : [[0, 0], [h, 0]], at = (a, y, s) => { const R = r + (top - r) * y / h - s; return [Math.sin(a) * R, y - h / 2, Math.cos(a) * R]; };
   for (let i = 0; i < n; i++) {
@@ -47,7 +47,7 @@ export function reliefCyl(top, r, h, seg, pat, plain) {
     for (const [u, v, s, e] of cols) for (let j = 0; j < lv.length - 1; j++) { const [y, p] = lv[j], [Y, q] = lv[j + 1]; M.poly([at(u * 2 * Math.PI, y, p + s), at(v * 2 * Math.PI, y, p + e), at(v * 2 * Math.PI, Y, q + e), at(u * 2 * Math.PI, Y, q + s)], [[u * k, y / vy], [v * k, y / vy], [v * k, Y / vy], [u * k, Y / vy]]); }
     const c = (q, w) => [Math.sin(q * 2 * Math.PI) * w, Math.cos(q * 2 * Math.PI) * w], [x0, z0] = c(a, top), [x1, z1] = c(b, top), [i0, k0] = c(a, top - .025), [i1, k1] = c(b, top - .025), y = h / 2, D = Math.min(.004, h * .1), uv = (x, z) => [(x / top + 1) / 2, (z / top + 1) / 2];
     M.poly([[x0, y, z0], [x1, y, z1], [i1, y - D, k1], [i0, y - D, k0]], [uv(x0, z0), uv(x1, z1), uv(i1, k1), uv(i0, k0)]); M.poly([[0, y - D, 0], [i0, y - D, k0], [i1, y - D, k1]], [uv(0, 0), uv(i0, k0), uv(i1, k1)]);
-    if (r > .3 || r > top) { const [u0, v0] = c(a, r), [u1, v1] = c(b, r), w = (x, z) => [(x / r + 1) / 2, (z / r + 1) / 2]; M.poly([[0, -y, 0], [u1, -y, v1], [u0, -y, v0]], [w(0, 0), w(u1, v1), w(u0, v0)]); } // 下から見える底
+    if (under || r > .3 || r > top) { const [u0, v0] = c(a, r), [u1, v1] = c(b, r), w = (x, z) => [(x / r + 1) / 2, (z / r + 1) / 2]; M.poly([[0, -y, 0], [u1, -y, v1], [u0, -y, v0]], [w(0, 0), w(u1, v1), w(u0, v0)]); } // 下から見える底
   } return M.geo();
 }
 /** 水面: ゆるい波 */

@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { SHAPES, TYPES, blend, facing, rattling } from './body.js';
 import { MAPS } from './maps/index.js';
 
-export const MAX = 10, RANGE = 14;
+export const MAX = 10, RANGE = 14, EYE = .95, PRONE = .13; // さがす人の目の高さ(立つ、うつ伏せ)
 export const DEFAULTS = { map: MAPS[0].id, mode: 'normal', prep: 90, hunt: 180, seekers: 0, bots: 0, level: 'normal', role: 'auto' };
 // CPUのさがす人の鋭さ
 const LEVEL = { easy: .45, normal: 1, hard: 2.4 };
@@ -37,7 +37,7 @@ export class Host {
     }
     const p = this.players.get(id); if (!p) return; const play = this.phase === 'prep' || this.phase === 'hunt';
     if (m.t === 's' && Array.isArray(m.v)) { const v = m.v, s = p.s, w = this.io.world(); if (!w) return; s.x = num(v[0], -w.W / 2, w.W / 2); s.y = num(v[1], 0, 8); s.z = num(v[2], -w.D / 2, w.D / 2); s.yaw = num(v[3], -1e4, 1e4); s.pitch = num(v[4], -2, 2); s.sh = SHAPES[v[5]] ? v[5] : 0; s.lk = v[6] ? 1 : 0; }
-    if (m.t === 'op' && play && p.role === 'hide' && Array.isArray(m.ops)) { const ok = m.ops.slice(0, 200).filter(o => Array.isArray(o) && (o.length === 2 || o.length === 7) && o.every(Number.isFinite) && (o.length === 2 || o[5] <= 400)); if (p.ops.length + ok.length > 12000) return; p.ops.push(...ok); this.all({ t: 'op', id, ops: ok }, id); }
+    if (m.t === 'op' && play && p.role === 'hide' && Array.isArray(m.ops)) { const ok = m.ops.slice(0, 200).filter(o => Array.isArray(o) && (o.length === 2 || o.length === 7 || o.length === 10) && o.every(Number.isFinite) && (o.length === 2 || o[5] <= 400)); if (p.ops.length + ok.length > 12000) return; p.ops.push(...ok); this.all({ t: 'op', id, ops: ok }, id); }
     if (m.t === 'undo' && p.ops.length) { const k = p.ops.at(-1)[0]; p.ops = p.ops.filter(o => o[0] !== k); this.all({ t: 'undo', id }, id); }
     if (m.t === 'shot') this.shot(p, m);
     if (m.t === 'whistle' && this.phase === 'hunt' && p.role === 'hide' && Date.now() - (p.wh || 0) > 9000) { p.wh = Date.now(); p.bonus += 30; this.all({ t: 'whistle', id }); this.hear(p); }
@@ -111,7 +111,7 @@ export class Host {
       } return;
     }
     if (p.role !== 'seek' || this.phase !== 'hunt') return;
-    B.tank = Math.min(6, B.tank + dt / 2.5); const eye = new THREE.Vector3(p.s.x, p.s.y + .95, p.s.z); B.look -= dt; B.cool = (B.cool || 0) - dt;
+    B.tank = Math.min(6, B.tank + dt / 2.5); const eye = new THREE.Vector3(p.s.x, p.s.y + (p.s.sh % 6 === 5 ? PRONE : EYE), p.s.z); B.look -= dt; B.cool = (B.cool || 0) - dt;
     if (B.look <= 0) {
       B.look = .4; B.target = null; let top = 1;
       for (const q of this.list) { if (q.role !== 'hide') continue; const t = new THREE.Vector3(q.s.x, q.s.y + SHAPES[q.s.sh].half[1], q.s.z).sub(eye), D = t.length(); t.divideScalar(D); const see = D < 5.5 && t.x * Math.sin(p.s.yaw) + t.z * Math.cos(p.s.yaw) > .3 && w.cast(eye, t, D - .06) >= D - .07; let s = B.sus.get(q.id) || 0;
@@ -121,6 +121,6 @@ export class Host {
       const q = B.target, dx = q.s.x - p.s.x, dz = q.s.z - p.s.z, a = Math.atan2(dx, dz), e = Math.atan2(Math.sin(a - p.s.yaw), Math.cos(a - p.s.yaw)); p.s.yaw += e * Math.min(1, dt * 6);
       if (Math.abs(e) < .12 && B.cool <= 0 && B.tank >= 1) { B.cool = .9; B.tank--; const h = Math.random() < .55, j = h ? 0 : .4; this.shot(p, { to: [q.s.x + j, q.s.y + SHAPES[q.s.sh].half[1], q.s.z + j], hit: h ? q.id : null }); if (!h) B.sus.set(q.id, .8); } return;
     }
-    if (!this.follow(p, B, 2.9, dt)) { B.rest = (B.rest ?? 1.2) - dt; p.s.yaw += dt * 1.6; if (B.rest < 0) { B.rest = .6 + Math.random() * 1.6; B.path = w.path(p.s.x, p.s.z, ...w.at(pick(w.open))); } }
+    if (B.path?.length) p.s.sh = 0; if (!this.follow(p, B, 2.9, dt)) { B.rest = (B.rest ?? 1.2) - dt; p.s.yaw += dt * 1.6; if (B.low) p.s.sh = 5; if (B.rest < 0) { B.rest = .6 + Math.random() * 1.6; B.low = Math.random() < .3; B.path = w.path(p.s.x, p.s.z, ...w.at(pick(w.open))); } }
   }
 }

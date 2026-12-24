@@ -1,11 +1,12 @@
 // 小さな記号風の人「モグリン」。体型とポーズを選べ、体に直接色を塗れる
 import * as THREE from '../vendor/three.module.min.js';
+import { bucket } from './bucket.js';
 
-export const TW = 320, TH = 160, BLANK = 0xcdb6dc;
+export const TW = 480, TH = 240, BLANK = 0xcdb6dc;
 // 体の部品。rect = 絵の具の画像の中で使う場所[x, y, 幅, 高さ]
 const PARTS = [
-  { id: 'head', rect: [0, 0, 160, 80], nu: 28, nv: 18 }, { id: 'torso', rect: [160, 0, 160, 80], nu: 32, nv: 18 },
-  ...[['arm', 1], ['arm', -1], ['leg', 1], ['leg', -1]].map(([id, side], i) => ({ id, side, rect: [i * 80, 80, 80, 80], nu: 14, nv: 16 })),
+  { id: 'head', rect: [0, 0, 240, 120], nu: 28, nv: 18 }, { id: 'torso', rect: [240, 0, 240, 120], nu: 32, nv: 18 },
+  ...[['arm', 1], ['arm', -1], ['leg', 1], ['leg', -1]].map(([id, side], i) => ({ id, side, rect: [i * 120, 120, 120, 120], nu: 14, nv: 16 })),
 ];
 const K = .22; // 下の寸法にかける倍率。ふつう体型で身長およそ13cm
 // 体型。tall = 縦の伸び、top/bottom = 胴の上下の半分の幅、deep = 厚みの半分、n = 角ばり具合(2で丸)
@@ -66,8 +67,19 @@ export function icon(i, size = 72) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 6; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
   g.beginPath(); for (let n = 0; n < index.length; n += 3) { for (let m = 0; m < 3; m++) { const q = index[n + m] * 3, x = size / 2 + (lie ? P[q + 2] : P[q]) * k, y = lie ? size / 2 + P[q] * k : size * .95 - P[q + 1] * k; m ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); } g.fill('nonzero'); g.stroke(); return c;
 }
-export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか
-  if (!s.tex) { s.tex = new Float32Array(TW * TH * 3); s.tn = new Float32Array(TW * TH * 3); for (const p of PARTS) { const [x, y, w, h] = p.rect, at = (i, j) => (y + j) * TW + x + i; grid(w, h, (u, v, i, j) => s.tex.set(partPoint(s, p, u, v), at(i, j) * 3)); gridNormals(s.tex, w, h, at).forEach((n, k) => s.tn.set(n, at(k % w, Math.floor(k / w)) * 3)); } } return s.tex;
+const CUBE = .008, cube = (a, b, c) => (a + 50) * 1e4 + (b + 50) * 100 + c + 50;
+export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか。塗るときに近くの粒だけ見られるよう、8mmのます目にも分けておく
+  if (!s.tex) {
+    const X = s.tex = new Float32Array(TW * TH * 3), N = s.tn = new Float32Array(TW * TH * 3);
+    for (const p of PARTS) {
+      const [x, y, w, h] = p.rect, at = (i, j) => ((y + j) * TW + x + i) * 3; grid(w, h, (u, v, i, j) => X.set(partPoint(s, p, u, v), at(i, j)));
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const J = Math.max(1, Math.min(h - 2, j)), a = at(i ? i - 1 : w - 2, J), b = at(i < w - 1 ? i + 1 : 1, J), c = at(i, J - 1), d = at(i, J + 1), o = at(i, j), e = X[d] - X[c], f = X[d + 1] - X[c + 1], g = X[d + 2] - X[c + 2], k = X[b] - X[a], l = X[b + 1] - X[a + 1], m = X[b + 2] - X[a + 2];
+        const nx = f * m - g * l, ny = g * k - e * m, nz = e * l - f * k, L = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; N[o] = nx / L; N[o + 1] = ny / L; N[o + 2] = nz / L;
+      }
+    }
+    const M = s.cubes = new Map(); for (let i = 0; i < X.length; i += 3) { const k = cube(Math.floor(X[i] / CUBE), Math.floor(X[i + 1] / CUBE), Math.floor(X[i + 2] / CUBE)), q = M.get(k); q ? q.push(i) : M.set(k, [i]); }
+  } return s.tex;
 }
 
 const M = c => new THREE.MeshLambertMaterial({ color: c });
@@ -88,15 +100,18 @@ export class Body {
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
-  /** op = [画数番号, 色] で全塗り、[画数番号, 形, x, y, z, 太さ, 色] でひと塗り(長さは0.1mm) */
+  /** op = [画数番号, 色] で全塗り、[画数番号, 形, x, y, z, 太さ, 色] でひと塗り(長さは0.1mm)。うしろに x, y, z を足すと、そこまでの線になる */
   apply(op) { this.ops.push(op); this.draw(op); }
   draw(op) {
     if (op.length === 2) return this.flood(op[1]);
-    const [, si, X, Y, Z, R, c] = op, s = SHAPES[si]; if (!s) return; const t = texels(s), n = s.tn, x = X / 1e4, y = Y / 1e4, z = Z / 1e4, r2 = (R / 1e4) ** 2, p = this.px, A = c >> 16, B = c >> 8 & 255, C = c & 255, hit = []; let near = -1, best = 1e9;
-    for (let i = 0; i < t.length; i += 3) { const a = t[i] - x; if (a * a > r2) continue; const b = t[i + 1] - y, d = t[i + 2] - z, q = a * a + b * b + d * d; if (q > r2) continue; hit.push(i); if (q < best) { best = q; near = i; } }
-    for (const i of hit) if (n[i] * n[near] + n[i + 1] * n[near + 1] + n[i + 2] * n[near + 2] > -.25) { // 裏側へは抜けない。ふちは少しだけ混ぜてなめらかにする
-      const k = i / 3 * 4, m = Math.min(1, (1 - Math.sqrt(((t[i] - x) ** 2 + (t[i + 1] - y) ** 2 + (t[i + 2] - z) ** 2) / r2)) * 6 + .15); p[k] = Math.round(p[k] + (A - p[k]) * m); p[k + 1] = Math.round(p[k + 1] + (B - p[k + 1]) * m); p[k + 2] = Math.round(p[k + 2] + (C - p[k + 2]) * m);
+    const [, si, X, Y, Z, R, c, X2 = X, Y2 = Y, Z2 = Z] = op, s = SHAPES[si]; if (!s) return; const t = texels(s), n = s.tn, x = X / 1e4, y = Y / 1e4, z = Z / 1e4, ux = X2 / 1e4 - x, uy = Y2 / 1e4 - y, uz = Z2 / 1e4 - z, uu = ux * ux + uy * uy + uz * uz, r = R / 1e4, r2 = r * r, p = this.px, A = c >> 16, B = c >> 8 & 255, C = c & 255, hit = [], far = []; let near = -1, best = 1e9;
+    const lo = [x + Math.min(0, ux), y + Math.min(0, uy), z + Math.min(0, uz)].map(v => Math.floor((v - r) / CUBE)), hi = [x + Math.max(0, ux), y + Math.max(0, uy), z + Math.max(0, uz)].map(v => Math.floor((v + r) / CUBE));
+    for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let d = lo[2]; d <= hi[2]; d++) for (const i of s.cubes.get(cube(a, b, d)) || []) {
+      const e = t[i] - x, f = t[i + 1] - y, g = t[i + 2] - z, k = uu ? Math.max(0, Math.min(1, (e * ux + f * uy + g * uz) / uu)) : 0, q = (e - k * ux) ** 2 + (f - k * uy) ** 2 + (g - k * uz) ** 2; if (q > r2) continue; hit.push(i); far.push(q); if (q < best) { best = q; near = i; }
     }
+    const thin = r < .0025; // 細い線は、ふちまでしっかり塗る
+    hit.forEach((i, h) => { if (n[i] * n[near] + n[i + 1] * n[near + 1] + n[i + 2] * n[near + 2] <= -.25) return; // 裏側へは抜けない。ふちは少しだけ混ぜてなめらかにする
+      const k = i / 3 * 4, m = Math.min(1, (1 - Math.sqrt(far[h] / r2)) * (thin ? 3 : 6) + (thin ? .4 : .15)); p[k] = Math.round(p[k] + (A - p[k]) * m); p[k + 1] = Math.round(p[k + 1] + (B - p[k + 1]) * m); p[k + 2] = Math.round(p[k + 2] + (C - p[k + 2]) * m); });
     this.tex.needsUpdate = true;
   }
   snapshot() { this.snaps.push(this.px.slice()); if (this.snaps.length > 12) this.snaps.shift(); }
@@ -105,13 +120,13 @@ export class Body {
     const s = this.snaps.pop(); if (s) { this.px.set(s); this.tex.needsUpdate = true; } else { this.flood(this.base); for (const o of this.ops) this.draw(o); } return true;
   }
   setShape(i) { if (i === this.shape || !SHAPES[i]) return; this.from = this.shape; this.shape = i; this.t = 0; }
-  setSeeker(v) { this.root.scale.setScalar(v ? 6.8 : 1); this.hat.visible = v; }
+  setSeeker(v) { this.root.scale.setScalar(v ? 6.8 : 1); this.hat.visible = v; if (v && !this.pail) { this.pail = bucket(); this.pail.scale.setScalar(.17); this.root.add(this.pail); this.placed = false; } if (this.pail) this.pail.visible = v; }
   update(dt, speed = 0) {
     const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 6;
     if (this.t < 1 || !this.placed || this.amp || this.swung) {
       this.t = Math.min(1, this.t + dt * 6); const a = SHAPES[this.from], b = SHAPES[this.shape], k = this.t * this.t * (3 - 2 * this.t), P = this.geo.attributes.position, N = this.geo.attributes.normal;
       for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
-const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
+const top = partPoint(b, PARTS[0], 0, .9); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K); this.hat.rotation.x = 0; if (b.lie) { const q = partPoint(b, PARTS[0], 0, 1); this.hat.position.set(q[0], q[1], q[2] + .02 * K); this.hat.rotation.x = -Math.PI / 2; } if (this.pail) { const q = b.lie ? [.046, .034, -.02] : partPoint(b, PARTS[2], .25, 1); this.pail.position.set(...q); } this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.03, b.half[0] * 1.6)); this.placed = true;
     }
     // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
     this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .02;

@@ -41,7 +41,7 @@ export default {
     for (const [x, z] of [[2.8, -4], [2.8, 4.2], [-6.6, -9.2], [-6.4, 9.2], [-3, -9.3]]) for (let i = 0; i < 4; i++) b.cyl(x, i * .243, z, .34, .25, i % 2 ? yellow : P('flat', ['#ffb02e']), { top: .38 });
     b.barrel(1.9, 0, -9.2, .5, 1, stave, dark, wood); b.barrel(1.2, 0, 9.1, .5, 1, stave, dark, wood);
     // ロッカー、ベンチ、番台
-    for (const z of [-7.5, -4.5, 4.5, 7.5]) b.locker(12.6, .06, z, 2.6, 2.25, .8, 'w', locker);
+    for (const z of [-7.5, -4.5, 4.5, 7.5]) b.locker(12.594, .06, z, 2.6, 2.25, .8, 'w', locker);
     for (const z of [-5.8, 5.8]) for (const [x, dir] of [[8, 'w'], [8.4, 'e']]) b.locker(x, .06, z, 4.5, 1.5, .4, dir, locker); // 背中合わせ
     const bench = (x, z, w, d, h) => { b.table(x, z, w, d, h - .06, deck, dark, .06); b.box(x, h, z, w - .1, .06, d - .1, mat); for (const s of [-1, 1]) b.box(x, h - .13, z + s * (d / 2 - .05), w - .1, .08, .03, dark, V); }; bench(6, -9.4, 3, .9, .5); bench(6, 9.4, 3, .9, .5); bench(10.4, -9.4, 2, .9, .5);
     b.box(11.4, .06, 0, 1.2, 1.2, 3.2, stripe); b.box(11.4, 1.26, 0, 1.4, .1, 3.4, dark); b.box(11.4, .06, 0, 1.26, .12, 3.26, dark); b.box(11.2, 1.36, -1, .5, .06, .4, cream); b.box(11.2, 1.42, -1, .4, .12, .3, navy); b.cyl(11.3, 1.36, 1.1, .12, .2, yellow, { top: .15 });

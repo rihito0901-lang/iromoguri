@@ -19,7 +19,8 @@ let seed = 1;
 export function reliefBox(w, h, d, pat, only) {
   const M = new Mesher(), H = [w / 2, h / 2, d / 2], R = rng(++seed * 97), rel = pat.fit ? null : pat.relief, deep = rel ? Math.min(rel.deep, Math.min(w, h, d) * .2) : 0, bev = Math.min(.018, Math.min(w, h, d) * .16);
   for (const [name, c, U, V, N] of FACES) {
-    if (only && !only.includes(name)) continue; const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W), sy = pat.fit ? T : pat.size * T / pat.fitted(T);
+    if (only && !only.includes(name) || pat.row && N[1]) continue; // 本の列の上と下は棚板にかくれるので作らない(作ると、本の上に切れはしが見える)
+    const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W), sy = pat.fit || pat.row ? T : pat.size * T / pat.fitted(T);
     const P = (a, b, z) => [0, 1, 2].map(i => o[i] + U[i] * a + V[i] * b - N[i] * z), t = (a, b) => [a / sx, b / sy], q = rel && name !== 'ny' && W > .06 && T > .06;
     if (!q) { // 角を丸めた平らな面
       const e = only ? 0 : bev; M.poly([P(e, e, 0), P(W - e, e, 0), P(W - e, T - e, 0), P(e, T - e, 0)], [t(e, e), t(W - e, e), t(W - e, T - e), t(e, T - e)]);

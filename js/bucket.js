@@ -13,11 +13,19 @@ export function bucket() {
   add(new THREE.TorusGeometry(.102, .0035, 8, 28, Math.PI), wire, 0, .058).scale.y = 1.05; add(new THREE.CylinderGeometry(.009, .009, .07, 12), wood, 0, .165).rotation.z = Math.PI / 2;
   return g;
 }
-/** 自分の目から見た手とバケツ。腕は左下からのびる。userData.pail を回すと水をかける動きになる */
+/** 太さがなめらかに変わる、曲がった棒。pts = 通る点、r0 と r1 = 両はしの太さ */
+function limb(g, m, pts, r0, r1, n = 14) {
+  const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), t = new THREE.TubeGeometry(c, n, 1, 14), P = t.attributes.position, o = new THREE.Vector3(), v = new THREE.Vector3(), rad = k => r0 + (r1 - r0) * k;
+  for (let i = 0; i < P.count; i++) { const k = Math.floor(i / 15) / n; c.getPointAt(k, o); v.fromBufferAttribute(P, i).sub(o).multiplyScalar(rad(k)).add(o); P.setXYZ(i, v.x, v.y, v.z); }
+  g.add(new THREE.Mesh(t, m)); for (const k of [0, 1]) { const q = new THREE.Mesh(new THREE.SphereGeometry(rad(k), 14, 10), m); q.position.copy(c.getPointAt(k)); g.add(q); }
+}
+/** 自分の目から見た手とバケツ。左下からのびた腕が手首で曲がり、上から持ち手をにぎる。userData.pail を回すと水をかける動きになる */
 export function heldBucket(color) {
-  const g = new THREE.Group(), skin = mat(color), pail = g.userData.pail = bucket(), add = (geo, x, y, z) => { const q = new THREE.Mesh(geo, skin); q.position.set(x, y, z); g.add(q); return q; }; g.add(pail);
-  add(new THREE.SphereGeometry(.03, 18, 14), .004, .016, .006).scale.set(1.15, .72, .95); // 手の甲
-  for (let i = 0; i < 4; i++) { const f = add(new THREE.TorusGeometry(.017, .0085, 8, 14, Math.PI * 1.35), -.024 + i * .0165, 0, 0); f.rotation.set(0, Math.PI / 2, 0); f.rotation.z = Math.PI * .25; } // 持ち手をにぎる指
-  const a = new THREE.Vector3(-.008, .02, .014), b = new THREE.Vector3(-.2, -.17, .36), d = b.clone().sub(a), arm = add(new THREE.CylinderGeometry(.03, .02, d.length(), 18), 0, 0, 0); arm.position.copy(a).add(b).multiplyScalar(.5); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), d.normalize());
+  const g = new THREE.Group(), skin = g.userData.skin = mat(color), pail = g.userData.pail = bucket(); g.add(pail);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), skin); palm.scale.set(.036, .017, .036); palm.position.set(0, .024, .034); palm.rotation.x = .3; g.add(palm);
+  // 指: 手の甲から持ち手の上をこえ、向こう側から下へ巻きつく
+  [.92, 1, .97, .86].forEach((k, i) => { const x = -.0255 + i * .017, at = (a, r) => [x, Math.sin(a) * r, Math.cos(a) * r]; limb(g, skin, [[x, .03, .03], at(1.45, .024), at(2.3, .0205), at(3.2, .0195), at(4.1, .0185), at(4.1 + k, .0185)], .0092, .0078, 18); });
+  limb(g, skin, [[.022, .02, .048], [.04, .008, .036], [.036, -.012, .02], [.018, -.0195, .008]], .0105, .008); // 親指は手前から下へ
+  limb(g, skin, [[0, .02, .05], [-.008, .012, .085], [-.03, -.01, .15], [-.075, -.06, .25], [-.13, -.14, .36]], .0165, .034, 20); // 手首からひじまで
   return g;
 }

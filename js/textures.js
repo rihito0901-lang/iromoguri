@@ -24,6 +24,10 @@ const PAINT = {
   palette(g, S, c) { c.forEach((k, i) => { g.fillStyle = k; g.fillRect(i * S / c.length, 0, S / c.length + 1, S); }); },
   // しっくい、布、金属など。まだらな色むらと小さな点。o.weave で布の織り目
   speckle(g, S, c, o) { const r = rng(o.seed || 7); g.fillStyle = c[0]; g.fillRect(0, 0, S, S); specks(g, S, r, o.n || 90, c.slice(1), .008, o.big || .05); if (o.weave) { g.strokeStyle = o.weave; g.lineWidth = S / 170; for (let i = 0; i < 24; i++) { const y = (i + .5) * S / 24; g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.moveTo(y, 0); g.lineTo(y, S); g.stroke(); } } },
+  // 窓ガラス: ななめの光のすじ。上下左右につながる
+  glass(g, S, c) {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (const [at, w, k] of [[.06, .2, 2], [.32, .05, 2], [.55, .16, 1], [.8, .07, 1]]) for (let i = -1; i < 2; i++) { const x = (at + i) * S; g.fillStyle = c[k]; g.beginPath(); g.moveTo(x, S); g.lineTo(x + w * S, S); g.lineTo(x + (w + 1) * S, 0); g.lineTo(x + S, 0); g.fill(); }
+  },
   tiles(g, S, c, o) {
     const n = o.n || 4, q = S / n, r = rng(o.seed || 3);
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S);
@@ -123,7 +127,7 @@ const PAINT = {
 // 模様のどこが出っぱるか。[左, 上, 幅, 高さ, 低さ(0が表面、1が底)] を模様1枚に対する割合で並べる
 const cells = (n, pad, f) => Array.from({ length: n * n }, (_, i) => { const x = i % n, y = Math.floor(i / n); return f ? f(x, y) : [x / n + pad, y / n + pad, 1 / n - pad * 2, 1 / n - pad * 2]; });
 const RELIEF = {
-  tiles: o => ({ deep: .014, edge: .012, rough: .28, cells: cells(o.n || 4, .009) }),
+  tiles: o => o.even ? null : ({ deep: .014, edge: .012, rough: .28, cells: cells(o.n || 4, .009) }),
   cobble: () => ({ deep: .024, edge: .034, rough: .22, round: true, cells: cells(5, .012) }),
   bricks: () => ({ deep: .02, edge: .012, rough: .5, cells: Array.from({ length: 6 }, (_, y) => [0, 1, 2].map(x => [x / 3 + (y % 2 ? 1 / 6 : 0) + .008, y / 6 + .008, 1 / 3 - .016, 1 / 6 - .016])).flat().flatMap(c => c[0] + c[2] > 1 ? [c, [c[0] - 1, ...c.slice(1)]] : [c]) }),
   planks: o => { const n = o.n || 4, r = rng(o.seed || 5), out = []; for (let i = 0; i < n; i++) { r(); const s = r(); out.push([s - 1 + .006, i / n + .005, .988, 1 / n - .01], [s + .006, i / n + .005, .988, 1 / n - .01]); } return { deep: .012, edge: .008, rough: .35, cells: out }; },
@@ -143,7 +147,8 @@ export function pattern(kind, colors, o = {}) {
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {
-    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, unit: kind === 'crate' ? o.size || 1 : kind === 'tiles' ? (o.size || 1) / (o.n || 4) * (o.checker ? 2 : 1) : 0,
+    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
+     unit: kind === 'crate' ? o.size || 1 : kind === 'tiles' ? (o.size || 1) / (o.n || 4) * (o.checker ? 2 : 1) : 0,
     // タイルや木箱の板が面の端で細切れにならないよう、模様のくり返しをちょうどの数に合わせる
     fitted(v) { return this.unit ? Math.max(1, Math.round(v / this.unit)) * this.unit : v; }, three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
     sample(u, v) { u -= Math.floor(u); v -= Math.floor(v); const i = (Math.min(S - 1, Math.floor((1 - v) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4; return [px[i], px[i + 1], px[i + 2]]; },

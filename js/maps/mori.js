@@ -12,7 +12,7 @@ export default {
       cap = P('dots', ['#d8574a', '#fff3dc'], { size: .7 }), cap2 = P('dots', ['#e0a23c', '#fff3dc'], { size: .7 }), cap3 = P('dots', ['#7a68b0', '#e9e0f5'], { size: .7 }), stem = P('flat', ['#f3e6cc']), petals = ['#f2f0e4', '#f0b7c4', '#f4d35e', '#a9b8ea'].map(c => P('flat', [c])), stalk = P('flat', ['#5b8f45']);
     b.room(moss, hedge, 4.2, bark, [[-14, -4], [-14, 6], [14, -6.5], [14, 3], [-8, -12], [3, -12], [9.5, -12], [-3, 12], [6, 12]]);
     // 小川と橋、飛び石、小道
-    for (const [z, d] of [[-7.6, 8.8], [6.2, 11.6]]) { b.box(1.4, 0, z, 2.4, .035, d, water, { shadow: false }); for (const s of [-1, 1]) for (let i = 0; i < d / .75; i++) b.ball(1.4 + s * (1.28 + b.rand() * .1), -.16, z - d / 2 + .4 + i * .75, .2 + b.rand() * .12, rock); }
+    for (const [z, d] of [[-7.6, 8.8], [6.2, 11.6]]) { b.box(1.4, 0, z, 2.4, .035, d, water, { shadow: false }); for (const s of [-1, 1]) for (let i = 0; i < d / .75; i++) b.ball(1.4 + s * (1.28 + b.rand() * .1), -.16, z - d / 2 + .4 + i * .75, .2 + b.rand() * .12, rock, { wet: true }); }
     b.box(1.4, .02, -1.4, 3.4, .06, 2.5, plank); for (const s of [-1, 1]) { b.box(1.4, .5, -1.4 + s * 1.2, 3.2, .07, .08, bark); for (let i = 0; i < 4; i++) b.cyl(-.05 + i * .97, 0, -1.4 + s * 1.2, .06, .62, bark); }
     for (let i = 0; i < 3; i++) b.cyl(.75 + i * .65, 0, 6 + (i % 2) * .3, .27, .07, rock); b.box(-6.9, 0, -1.4, 13, .02, 1.8, path, { shadow: false }); b.box(8.4, 0, -1.4, 10.4, .02, 1.8, path, { shadow: false });
     // 木。根もとのこぶと、枝葉のかたまり
@@ -31,7 +31,7 @@ export default {
     for (let i = 0; i < 46; i++) { const x = (b.rand() - .5) * 26, z = (b.rand() - .5) * 22; if (Math.abs(z + 1.4) < 1.2 || Math.abs(x - 1.4) < 2) continue; const h = .12 + b.rand() * .16; b.flower(x, z, h, stalk, petals[i % 4], petals[(i + 2) % 4]); }
     for (let i = 0; i < 90; i++) { const x = (b.rand() - .5) * 27, z = (b.rand() - .5) * 23; if (Math.abs(z + 1.4) < 1.1 || Math.abs(x - 1.4) < 1.5) continue; b.tuft(x, z, .7 + b.rand() * .6, blade[i % 3]); }
     // 小物: 小さなきのこ、松ぼっくり、小石、しだ、小枝
-    b.scatter({ floor: 210, top: 8, kinds: ['toadstool', 'toadstool', 'toadstool', 'cone', 'cone', 'pebbles', 'fern', 'fern', 'twig', 'pebbles', 'cone'], keep: [[-.1, 2.9, -12, -3], [-.1, 2.9, 0, 12], [-.4, 3.2, -2.8, 0]] });
+    b.scatter({ floor: 140, top: 6, kinds: ['toadstool', 'toadstool', 'toadstool', 'cone', 'cone', 'pebbles', 'fern', 'fern', 'twig', 'pebbles', 'cone'], keep: [[-.1, 2.9, -12, -3], [-.1, 2.9, 0, 12], [-.4, 3.2, -2.8, 0]] });
     b.lamp(-7, 3, 0, 0xfff0b8, 10, 13); b.lamp(8, 3, 1, 0xfff0b8, 10, 13);
     b.spawn('seek', 1.4, -1.4); b.spawn('seek', 3.8, -1.2); b.spawn('seek', -1.2, -1.6);
     for (const [x, z] of [[-9.6, -1.4], [-5, -7], [-8.2, 4.4], [-1.8, 10.4], [8, -7], [11, -1.4], [8.6, 7.8], [3.6, 2.6]]) b.spawn('hide', x, z);

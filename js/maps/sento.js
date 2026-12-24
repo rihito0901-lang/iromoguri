@@ -50,7 +50,7 @@ export default {
     b.box(12.96, .06, 0, .08, 2.5, 1.9, dark); for (const s of [-1, 1]) { b.box(12.9, .12, s * .46, .06, 2.3, .86, wood); b.box(12.86, 1.05, s * .12, .03, .24, .05, dark, V); } b.box(12.86, 1.75, 0, .04, .85, 2.1, noren, V); b.box(12.85, 2.58, 0, .07, .07, 2.4, dark, V); // 出入口の戸とのれん
     // 小物: せっけん、ボトル、あひる、桶、タオル、こけし
     for (const s of [-1, 1]) b.papers(9, [['n', 10, 4.6, 9.8], ['s', -10, 4.6, 9.8], ['e', 4.2, 3.6, 9.8], ['e', 4.2, -9.8, -3.6]], { wood: s > 0 });
-    b.scatter({ floor: 120, top: 46, kinds: ['soap', 'bottle', 'bottle', 'duck', 'duck', 'basin', 'towels', 'soap', 'towels', 'basin', 'pot'], keep: [[-13, -7.7, -8.4, -2.4], [-13, -7.7, 2.4, 8.4], [-13, -10.4, -1.7, 1.7], [3.6, 4.4, -3.2, 3.2], [12, 13, -1.2, 1.2]], base: x => x > 4 ? .06 : 0 });
+    b.scatter({ floor: 80, top: 30, kinds: ['soap', 'bottle', 'bottle', 'duck', 'duck', 'basin', 'towels', 'soap', 'towels', 'basin', 'pot'], keep: [[-13, -7.7, -8.4, -2.4], [-13, -7.7, 2.4, 8.4], [-13, -10.4, -1.7, 1.7], [3.6, 4.4, -3.2, 3.2], [12, 13, -1.2, 1.2]], base: x => x > 4 ? .06 : 0 });
     b.lamp(-7, 3.6, 0, 0xffe2b8, 14, 14); b.lamp(8.5, 3.6, 0, 0xffd9a8, 14, 14);
     b.spawn('seek', 9.6, -1.6); b.spawn('seek', 9.6, 1.6); b.spawn('seek', 6.4, 0);
     for (const [x, z] of [[-6, 0], [0, -4], [0, 4], [-2.6, 2], [-2.6, -2], [6, 3], [6, -3], [2, 0]]) b.spawn('hide', x, z);

@@ -1,5 +1,6 @@
 // 模様づくり。色はすべて canvas に描くので、スポイトやCPUが「塗るべき色」を正確に読める。
 import * as THREE from '../vendor/three.module.min.js';
+import { receive } from './shadow.js';
 
 export function rng(seed) {
   let s = seed >>> 0;
@@ -150,7 +151,7 @@ export function pattern(kind, colors, o = {}) {
     kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
      unit: kind === 'crate' ? o.size || 1 : kind === 'tiles' ? (o.size || 1) / (o.n || 4) * (o.checker ? 2 : 1) : 0,
     // タイルや木箱の板が面の端で細切れにならないよう、模様のくり返しをちょうどの数に合わせる
-    fitted(v) { return this.unit ? Math.max(1, Math.round(v / this.unit)) * this.unit : v; }, three: new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 }),
+    fitted(v) { return this.unit ? Math.max(1, Math.round(v / this.unit)) * this.unit : v; }, three: receive(new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 })),
     sample(u, v) { u -= Math.floor(u); v -= Math.floor(v); const i = (Math.min(S - 1, Math.floor((1 - v) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4; return [px[i], px[i + 1], px[i + 2]]; },
   };
   m.three.userData.pattern = m; cache.set(key, m); return m;

@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { rng } from './textures.js';
 import { props } from './props.js';
 import { clutter } from './clutter.js';
-import { TALL, STEP } from './body.js';
+import { TALL, STEP, N, flat } from './body.js';
 import { reliefBox, reliefCyl, waves } from './relief.js';
 
 const CELL = .5, STEEP = .6, SMALL = .2; // SMALL = これより細い当たりは、小さな人のもの。STEEP = 立てる斜面の限界(面の向きの縦の成分。約53度)
@@ -15,7 +15,7 @@ export class World {
     [this.W, this.D] = def.size; this.sky = new THREE.Color(def.sky);
     const h = new THREE.HemisphereLight(def.light.sky, def.light.ground, def.light.hemi); this.group.add(h);
     const s = this.sun = new THREE.DirectionalLight(def.light.sun, def.light.power); s.position.set(...def.light.dir).multiplyScalar(20);
-    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0002; s.shadow.normalBias = .012;
+    s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0005; s.shadow.normalBias = .012;
     const r = Math.max(this.W, this.D) * .62; Object.assign(s.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 60 });
     this.group.add(s, s.target);
     const b = this.builder(); def.build(b); this.lockers.forEach((l, i) => this.buildLocker(b, ...l, i === luck % this.lockers.length ? luck : -1));
@@ -28,7 +28,7 @@ export class World {
     for (const { mat, cast, p, n, t } of by.values()) { const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', t, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; g.computeBoundingBox(); this.group.add(m); this.shown.push(m); } this.looks = null;
     this.group.updateMatrixWorld(true); this.makeNav();
   }
-  dispose() { this.group.traverse(o => o.geometry?.dispose()); this.sun.shadow.map?.dispose(); this.still?.dispose(); }
+  dispose() { this.group.traverse(o => o.geometry?.dispose()); this.sun.shadow.map?.dispose(); }
 
   // ---- マップ作者が使う道具。y は「底」の高さ、x/z は中心 ----
   builder() {
@@ -164,7 +164,7 @@ export class World {
   /** 当たり判定の床と、目に見える凹凸の面との差。体をこの分だけ下げると足が面に着く */
   sink(p, yaw, pose = 0) {
     const s = Math.sin(yaw), c = Math.cos(yaw); let best = -9;
-    for (const [a, b] of [[0, 0], ...pose === 5 ? [[0, .136], [0, -.136]] : [[.036, .018], [-.036, .018]], ...pose === 3 ? [[0, .084]] : pose === 4 ? [[.036, .136], [-.036, .136]] : []]) { const y = this.top(p.x + a * c + b * s, p.z - a * s + b * c, p.y + .03); if (y > p.y - .12) best = Math.max(best, y); }
+    for (const [a, b] of [[0, 0], ...flat(pose) ? [[0, .136], [0, -.136]] : [[.036, .018], [-.036, .018]], ...pose === 3 || pose === 7 ? [[0, .084]] : pose === 4 ? [[.036, .136], [-.036, .136]] : []]) { const y = this.top(p.x + a * c + b * s, p.z - a * s + b * c, p.y + .03); if (y > p.y - .12) best = Math.max(best, y); }
     return best > -9 ? p.y - best : 0;
   }
   /** 斜面に合わせて傾けた体の足もとが、目に見える面に埋まらない高さ。out(x, z) = その向きの体の広さ */
@@ -196,7 +196,7 @@ export class World {
   place(p, r, h, step) {
     if (!p.fit) return this.push(p, r, h, step); const X = p.x, Z = p.z;
     if (this.push(p, r, h, step) && Math.hypot(p.x - X, p.z - Z) < .24) return true;
-    p.x = X; p.z = Z; if (p.sh % 6 === 2 || p.sh % 6 === 5) return false; // 大の字とねそべるは、はみ出して物に埋まるので細くしない
+    p.x = X; p.z = Z; if (p.sh % N === 2 || flat(p.sh)) return false; // 大の字とねそべるは、はみ出して物に埋まるので細くしない
     p.slim = true; const ok = this.push(p, r, h, step); p.slim = false; return ok;
   }
   /** めり込みを押し戻す。まだ重なっていれば false */

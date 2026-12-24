@@ -1,11 +1,12 @@
 // 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
 import * as THREE from '../vendor/three.module.min.js';
 import { World } from './world.js';
-import { Body, WIDE, STEP, SEEK, setStill, high, TW, tilt, reach, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
+import { Body, N, BELLY, WIDE, STEP, SEEK, high, TW, tilt, reach, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
 import { MAPS, mapById } from './maps/index.js';
 import { Host, RANGE, EYE, PRONE } from './host.js';
 import { heldBucket } from './bucket.js';
 import * as net from './net.js';
+import * as shadow from './shadow.js';
 import * as fude from './fudeyoke.js';
 import { sfx, unlock, setSong, setMuted, isMuted } from './audio.js';
 
@@ -23,14 +24,8 @@ const ladle = heldBucket(ORANGE); ladle.scale.setScalar(.3); ladle.visible = fal
 
 let world = null, bodies = new Map();
 const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: 1.5 };
-function loadWorld(id, luck) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id), luck); setStill(null); shadeAt = ''; world.side(0, 0, 0, 1, 0); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // 影は、必要なときだけ焼き直す(shade)
+function loadWorld(id, luck) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id), luck); world.side(0, 0, 0, 1, 0); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // マップの影は動かないので1度だけ焼く。人の影は shadow.js
   setSong(world.def.song); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
-/** 固まっている人の影を、体の形のまま床や壁に落とす。最初に焼いた影(人なし)は体に当てる用に取っておき、人の姿が変わったときだけ焼き直す */
-let shadeAt = ''; function shade() {
-  const s = world.sun.shadow; if (!world.sun.castShadow) return; if (!world.still) { if (!s.map) return; world.still = s.map; s.map = null; setStill(world.still.texture); gl.shadowMap.needsUpdate = true; return; }
-  if (frame % 6) return; let at = ''; for (const b of bodies.values()) if (b.mesh.castShadow && b.root.visible) { const p = b.root.position; at += `${Math.round(p.x * 400)},${Math.round(p.y * 400)},${Math.round(p.z * 400)},${b.shape},${b.t},${Math.round(b.cur.yaw * 50)};`; }
-  if (at !== shadeAt) { shadeAt = at; gl.shadowMap.needsUpdate = true; }
-}
 function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
 function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
 
@@ -79,8 +74,8 @@ function onMsg(m) {
   if (m.t === 'hi') G.id = m.id;
   if (m.t === 'lobby') { G.ps = m.ps; G.set = m.set; if (m.phase === 'lobby') drawLobby(); drawCount(); }
   if (m.t === 'start') {
-    loadWorld(m.map, m.luck); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.zoom = false; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.setShape(id === G.id ? bodyType * 6 : 0); b.role = m.roles[id]; }
-    Object.assign(self, { sh: bodyType * 6, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); lockUI(); jam = 0; keepAwake();
+    loadWorld(m.map, m.luck); clearBodies(); G.mode = m.mode; G.roles = m.roles; G.tank = 6; G.zoom = false; G.stroke = 10; for (const id in m.roles) { const b = bodyOf(id), sk = m.roles[id] === 'seek'; b.reset(sk ? ORANGE : undefined); b.setSeeker(sk); b.setShape(id === G.id ? bodyType * N : 0); b.role = m.roles[id]; }
+    Object.assign(self, { sh: bodyType * N, lk: 0, vy: 0, pitch: 0 }); role(m.roles[G.id] || 'ghost'); screen('play'); $('feed').textContent = ''; setShapeUI(); lockUI(); jam = 0; keepAwake();
   }
   if (m.t === 'place') { for (const id in m.at) { const [x, y, z, yaw] = m.at[id], b = bodyOf(id); Object.assign(b.cur, { x, y, z, yaw }); Object.assign(b.to, { x, y, z, yaw }); if (id === G.id) { Object.assign(self, { x, y, z, yaw }); view.yaw = yaw; view.pitch = .25; view.dist = 1.7; } } }
   if (m.t === 'phase') setPhase(m);
@@ -90,8 +85,8 @@ function onMsg(m) {
   if (m.t === 'shot') { const p = V(...m.to); splash(p, 14); if (m.id !== G.id) sfx('splash', near(p)); }
   if (m.t === 'whistle') { const b = bodies.get(m.id); if (b) { const p = V(b.cur.x, b.cur.y + .5, b.cur.z), d = p.clone().sub(cam.position), r = V(1, 0, 0).applyQuaternion(cam.quaternion); sfx('whistle', Math.max(.12, near(p)), clamp(d.normalize().dot(r), -1, 1)); if (m.id === G.id) toast('ないてしまった!'); } }
   if (m.t === 'caught') {
-    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .12, b.cur.z), 30, .7); b.role = m.role; if (m.role === 'seek') { b.setSeeker(true); if (m.at) { const [x, y, z, yaw] = m.at, o = { x, y, z, yaw, sh: b.cur.sh - b.cur.sh % 6, lk: 0 }; Object.assign(b.cur, o); Object.assign(b.to, o); b.lean = b.to2 = null; b.sink = b.low = 0; } } else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
-    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = bodyType * 6; role(m.role); lockUI(); view.pitch = m.role === 'seek' ? 0 : .3; if (m.at) { Object.assign(self, { x: m.at[0], y: m.at[1], z: m.at[2], yaw: m.at[3], vy: 0 }); view.yaw = m.at[3]; } if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
+    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .12, b.cur.z), 30, .7); b.role = m.role; if (m.role === 'seek') { b.setSeeker(true); if (m.at) { const [x, y, z, yaw] = m.at, o = { x, y, z, yaw, sh: b.cur.sh - b.cur.sh % N, lk: 0 }; Object.assign(b.cur, o); Object.assign(b.to, o); b.lean = b.to2 = null; b.sink = b.low = 0; } } else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
+    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = bodyType * N; role(m.role); lockUI(); view.pitch = m.role === 'seek' ? 0 : .3; if (m.at) { Object.assign(self, { x: m.at[0], y: m.at[1], z: m.at[2], yaw: m.at[3], vy: 0 }); view.yaw = m.at[3]; } if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
   }
   if (m.t === 'bye') { bodies.get(m.id)?.dispose(); bodies.delete(m.id); feed(`${m.name} が出ました`); }
 }
@@ -100,7 +95,7 @@ const UP = V(0, 1, 0), mid = b => V(b.cur.x, b.cur.y, b.cur.z).addScaledVector(b
 /** 足もとの面を調べ、体の傾き(slope)と、面に足をつけるために下げる量(low)を決める */
 function footing(b) {
   const c = b.cur, air = c.y - world.ground(c.x, c.z, WIDE, c.y) > .02, out = (x, z) => reach(c.sh, c.yaw, x, z); b.slope = world.slope(c, c.lk ? out : null);
-  b.low = b.slope?.foot ? clamp(world.rest(c, b.slope.n, out), -.03, .15) : air ? 0 : clamp(world.sink(c, c.yaw, c.sh % 6), -.02, .1);
+  b.low = b.slope?.foot ? clamp(world.rest(c, b.slope.n, out), -.03, .15) : air ? 0 : clamp(world.sink(c, c.yaw, c.sh % N), -.02, .1);
   for (const q of world.pools) if (Math.abs(c.y - q.y) < .5 && c.x > q.x0 - .5 && c.x < q.x1 + .5 && c.z > q.z0 - .5 && c.z < q.z1 + .5) { // 体のどこも、水の中には入れない
     const W = points(b); let y = 9; for (let i = 0; i < W.length; i += 3) if (W[i] > q.x0 && W[i] < q.x1 && W[i + 2] > q.z0 && W[i + 2] < q.z1) y = Math.min(y, W[i + 1]); if (y < q.y - .01) b.low -= Math.min(.3, q.y - .01 - y);
   }
@@ -180,15 +175,15 @@ cv.addEventListener('pointermove', e => {
 const up = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (p.mode === 'pick' && G && painting) pick(e, e.type === 'pointerup'); if (p.mode === 'stick') { stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; } last = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { view.dist = clamp(view.dist * (1 + e.deltaY * .001), .16, 4); }, { passive: true });
 for (const n of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(n, e => e.preventDefault()); document.addEventListener('touchmove', e => { if (B.dataset.screen === 'play' && !e.target.closest('#rows,dialog,input')) e.preventDefault(); }, { passive: false });
-addEventListener('keydown', e => { if (!G || B.dataset.screen !== 'play' || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') toggleLock(); if (e.code === 'KeyE') paintMode(!painting); if (e.code === 'KeyC') prone(); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) undo(); if (/^Digit[1-6]$/.test(e.code)) shapeTo(self.sh - self.sh % 6 + +e.code[5] - 1); } keys.add(e.code); });
+addEventListener('keydown', e => { if (!G || B.dataset.screen !== 'play' || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (!e.repeat) { if (e.code === 'KeyF') toggleLock(); if (e.code === 'KeyE') paintMode(!painting); if (e.code === 'KeyC') prone(); if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) undo(); if (/^Digit[1-9]$/.test(e.code)) shapeTo(self.sh - self.sh % N + +e.code[5] - 1); } keys.add(e.code); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); ptr.clear(); stick.id = null; stick.x = stick.y = 0; $('stick').style.display = 'none'; });
 
 const choice = (i, name, f) => { const b = document.createElement('button'), n = document.createElement('span'); n.textContent = name; b.append(icon(i), n); b.onclick = f; return b; };
 let bodyType = clamp(parseInt(store.get('iro.type')) || 0, 0, TYPES.length - 1), tab = 'pose';
-$('poses').append(...POSES.map((n, i) => choice(i, n, () => shapeTo(self.sh - self.sh % 6 + i)))); for (const id of ['types', 'mytype']) $(id).append(...TYPES.map((t, i) => choice(i * 6, t.name, () => typeTo(i))));
+$('poses').append(...POSES.map((n, i) => choice(i, n, () => shapeTo(self.sh - self.sh % N + i)))); for (const id of ['types', 'mytype']) $(id).append(...TYPES.map((t, i) => choice(i * N, t.name, () => typeTo(i))));
 for (const t of ['pose', 'type']) $('tab-' + t).onclick = () => { tab = t; setShapeUI(); sfx('tap'); };
-function typeTo(i) { bodyType = i; store.set('iro.type', i); if (G && B.dataset.screen === 'play') shapeTo(i * 6 + self.sh % 6); setShapeUI(); sfx('tap'); }
-function setShapeUI() { const mark = (id, k) => [...$(id).children].forEach((b, i) => b.classList.toggle('on', i === k)); mark('poses', self.sh % 6); mark('types', bodyType); mark('mytype', bodyType); $('poses').hidden = tab !== 'pose'; $('types').hidden = tab !== 'type'; $('tab-pose').classList.toggle('on', tab === 'pose'); $('tab-type').classList.toggle('on', tab === 'type'); }
+function typeTo(i) { bodyType = i; store.set('iro.type', i); if (G && B.dataset.screen === 'play') shapeTo(i * N + self.sh % N); setShapeUI(); sfx('tap'); }
+function setShapeUI() { const mark = (id, k) => [...$(id).children].forEach((b, i) => b.classList.toggle('on', i === k)); mark('poses', self.sh % N); mark('types', bodyType); mark('mytype', bodyType); $('poses').hidden = tab !== 'pose'; $('types').hidden = tab !== 'type'; $('tab-pose').classList.toggle('on', tab === 'pose'); $('tab-type').classList.toggle('on', tab === 'type'); }
 setShapeUI();
 $('prone').onclick = () => prone(); $('zoom').onclick = () => { G.zoom = !G.zoom; $('zoom').classList.toggle('on', G.zoom); resize(); };
 function shapeTo(i) { if (G?.role !== 'hide' || i === self.sh) return; if (self.y + high(i) > world.roof(self, WIDE, .1)) return toast('ここは低くて、その形になれません'); { const q = { ...self, sh: i, fit: (x, z) => reach(i, self.yaw, x, z) }; if (!world.slope(self)?.foot && (!world.place(q, WIDE, high(i), STEP) || Math.hypot(q.x - self.x, q.z - self.z) > .4)) return toast('ここはせまくて、その形になれません'); } const lk = self.lk; if (lk) toggleLock(true); self.sh = i; setShapeUI(); sfx('shape'); if (lk) toggleLock(true); }
@@ -213,9 +208,9 @@ function toggleLock(quiet) {
     self.lk = 1; self.vy = 0;
   } lockUI(); if (!quiet) sfx('lock');
 }
-const lying = () => G?.role === 'seek' && self.sh % 6 === 5;
+const lying = () => G?.role === 'seek' && self.sh % N === BELLY;
 /** さがす人の「うつ伏せ」。目の高さを床すれすれまで下げて、家具の下をのぞく */
-function prone(v = !lying()) { if (G?.role !== 'seek' || G.phase === 'prep' || v === lying() || v && !onFloor()) return; self.sh = bodyType * 6 + (v ? 5 : 0); view.pitch = 0; $('prone').classList.toggle('on', v); $('prone').setAttribute('aria-pressed', v); sfx('shape'); }
+function prone(v = !lying()) { if (G?.role !== 'seek' || G.phase === 'prep' || v === lying() || v && !onFloor()) return; self.sh = bodyType * N + (v ? BELLY : 0); view.pitch = 0; $('prone').classList.toggle('on', v); $('prone').setAttribute('aria-pressed', v); sfx('shape'); }
 function jump() { if (lying()) return prone(false); if (self.lk || !G || G.role === 'seek' && G.phase === 'prep') return; if (onFloor() || !self.vy && G.role === 'hide') { self.vy = 5.9; sfx('jump'); } }
 function undo() { const b = bodies.get(G?.id); if (!b) return; flush(); if (b.undo()) { G.send({ t: 'undo' }); sfx('tap'); } }
 function flush() { while (pend.length && G) G.send({ t: 'op', ops: pend.splice(0, 120) }); }
@@ -276,19 +271,19 @@ function loop(now) {
   requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world) return;
   if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); if (ratio < 1.2) world.sun.castShadow = false; resize(); slow = .02; } }
   if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt);
-  shade(); if (B.dataset.screen === 'play' && waiting() && !painting) { fude.play(raw); if (frame % 60) return; } gl.render(scene, cam); // 待ち時間は、うしろに隠れている3Dをほとんど描かない
+  if (B.dataset.screen === 'play' && waiting() && !painting) { fude.play(raw); if (frame % 60) return; } shadow.draw(gl, scene, world.sun.position, cam.position, [...bodies.values(), ...demo]); gl.render(scene, cam); // 待ち時間は、うしろに隠れている3Dをほとんど描かない
 }
 function play(dt, now) {
   cool -= dt; const active = G.role === 'hide' || G.role === 'seek', me = bodies.get(G.id); let sp = 0;
   if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
-    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, WIDE, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); b.solid = !!world.still && world.sun.castShadow; { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk; if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (at + b.cur.lk !== b.at && (frame + b.slot) % 4 === 0) { b.at = at + b.cur.lk; footing(b); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); b.up.lerp(b.slope?.n || UP, Math.min(1, dt * 14)).normalize(); }
+    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, WIDE, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk; if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (at + b.cur.lk !== b.at && (frame + b.slot) % 4 === 0) { b.at = at + b.cur.lk; footing(b); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); b.up.lerp(b.slope?.n || UP, Math.min(1, dt * 14)).normalize(); }
     if (b.role === 'hide' && G.phase !== 'result') { // 触れている壁の凹凸に、歩いている間も体を寄せる
-      const at = `${Math.round(b.cur.x * 1e3)},${Math.round(b.cur.y * 1e3)},${Math.round(b.cur.z * 1e3)},${b.cur.sh},${Math.round(b.cur.yaw * 40)}`; if (at !== b.rest) { b.rest = at; b.still = 0; if ((frame + b.slot) % 3 === 0) b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); } else if (b.still !== -1 && (b.still += dt) > .15) { b.still = -1; if (b.slope) b.up.copy(b.slope.n); b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); const w = world.wall(b.cur, SHAPES[b.cur.sh].half[1], .36), on = w && w.dist - reach(b.cur.sh, b.cur.yaw, -w.nx, -w.nz) < .045; b.blendInto(on && !SHAPES[b.cur.sh].lie ? [w.nx * Math.sqrt(1 - (w.ny || 0) ** 2), w.ny || 0, w.nz * Math.sqrt(1 - (w.ny || 0) ** 2)] : b.slope?.foot ? b.slope.n.toArray() : [0, 1, 0], b.cur.yaw, on ? (w.ny < 0 ? .16 : .036) : 0); }
+      const at = `${Math.round(b.cur.x * 1e3)},${Math.round(b.cur.y * 1e3)},${Math.round(b.cur.z * 1e3)},${b.cur.sh},${Math.round(b.cur.yaw * 40)}`; if (at !== b.rest) { b.rest = at; b.still = 0; if ((frame + b.slot) % 3 === 0) b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); } else if (b.still !== -1 && (b.still += dt) > .15) { b.still = -1; if (b.slope) b.up.copy(b.slope.n); b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); }
       b.lean ||= { x: 0, z: 0 }; const k = Math.min(1, dt * 14); b.lean.x += ((b.to2?.x || 0) - b.lean.x) * k; b.lean.z += ((b.to2?.z || 0) - b.lean.z) * k;
     }
-    b.root.position.set(b.cur.x + (b.lean?.x || 0), b.cur.y - (b.sink || 0), b.cur.z + (b.lean?.z || 0)); if (b.role === 'seek' && G.phase !== 'result') b.up.copy(UP); b.stand(b.cur.yaw + (b.role === 'seek' && b.cur.sh % 6 === 5 ? Math.PI : 0)); b.update(dt, v);
+    b.root.position.set(b.cur.x + (b.lean?.x || 0), b.cur.y - (b.sink || 0), b.cur.z + (b.lean?.z || 0)); if (b.role === 'seek' && G.phase !== 'result') b.up.copy(UP); b.stand(b.cur.yaw + (b.role === 'seek' && b.cur.sh % N === BELLY ? Math.PI : 0)); b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && (G.role !== 'seek' || (waiting() ? id === G.id : id !== G.id));
   }
   document.body.classList.toggle('tight', G.role === 'hide' && !!me?.tight);
@@ -304,7 +299,7 @@ let demo = [];
 function titleScene() {
   if (cam.view?.enabled) cam.clearViewOffset(); ladle.visible = false; loadWorld('sento'); for (const b of demo) b.dispose(); demo = [];
   // 見出し用に1.5倍の大きさで置く
-  [[-4.6, -.42, 7, 1.4, 1], [-4.4, .03, 0, 1.6, 1], [-4.6, .47, 20, 1.75, 1], [-5.5, -.24, 24, 1.5, 0], [-5.6, .28, 14, 1.6, 0]].forEach(([x, z, sh, yaw, half]) => { const b = new Body(), k = 1.5, eye = V(-2.9, .7, 0), d = V(0, 0, 0); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.scale.setScalar(k); b.root.position.set(x, 0, z); b.root.rotation.y = yaw;
+  [[-4.6, -.42, N + 1, 1.4, 1], [-4.4, .03, 0, 1.6, 1], [-4.6, .47, N * 3 + 2, 1.75, 1], [-5.5, -.24, N * 4, 1.5, 0], [-5.6, .28, N * 2 + 2, 1.6, 0]].forEach(([x, z, sh, yaw, half]) => { const b = new Body(), k = 1.5, eye = V(-2.9, .7, 0), d = V(0, 0, 0); scene.add(b.root); b.setShape(sh); b.update(1, 0); b.root.scale.setScalar(k); b.root.position.set(x, 0, z); b.root.rotation.y = yaw;
     for (const { p, l } of facing({ x, y: 0, z, yaw, sh, k }, eye, 700)) { if (half && l[0] > 0) continue; d.copy(p).sub(eye).normalize(); const q = world.color(p.clone().addScaledVector(d, .01), d).rgb; b.apply([1, sh, ...l.map(v => Math.round(v * 10000)), 210, q[0] << 16 | q[1] << 8 | q[2]]); } demo.push(b); });
 }
 function idle(now) { const t = now / 9000; if (B.dataset.screen === 'lobby') { for (const b of demo) b.root.visible = false; cam.position.set(Math.sin(t) * 7, 5, Math.cos(t) * 6); cam.lookAt(0, .5, 0); if (G && world.def.id !== mapById(G.set.map).id) loadWorld(G.set.map); return; } for (const b of demo) { b.root.visible = true; b.update(.016, 0); } const tall = innerWidth < innerHeight; cam.position.set((tall ? -2.75 : -3) + Math.sin(t) * .12, .75, Math.cos(t) * .15); cam.lookAt(-5, tall ? -.36 : .3, tall ? 0 : -.5); }

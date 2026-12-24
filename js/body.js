@@ -1,6 +1,7 @@
 // 小さな記号風の人「モグリン」。体型とポーズを選べ、体に直接色を塗れる
 import * as THREE from '../vendor/three.module.min.js';
 import { bucket } from './bucket.js';
+import { LAYER } from './shadow.js';
 
 export const TW = 480, TH = 240, BLANK = 0xcdb6dc;
 // 体の部品。rect = 絵の具の画像の中で使う場所[x, y, 幅, 高さ]
@@ -19,24 +20,30 @@ export const TYPES = [
   { name: 'さんかく', tall: 1, top: .04, bottom: .14, deep: .036, n: 4, head: .062, hn: 2, arm: .02, leg: .026 },
   { name: 'しかく', tall: .95, top: .11, bottom: .11, deep: .042, n: 10, head: .066, hn: 7, arm: .027, leg: .036 },
 ];
-export const POSES = ['きをつけ', 'ばんざい', '大の字', 'まるまる', 'すわる', 'ねそべる'];
+export const POSES = ['きをつけ', 'ばんざい', '大の字', 'まるまる', 'すわる', 'ねそべる', 'うつぶせ', '体育座り', 'さかだち'], N = POSES.length;
+/** 横になるポーズか / 立っているポーズか。形の番号で調べる */
+export const BELLY = 6, flat = sh => sh % N === 5 || sh % N === BELLY, stands = sh => sh % N < 3 || sh % N === 8;
 function build(t, i) { // 体型とポーズから関節の位置を決める。平たいポーズは背中側をそろえ、壁や床にぴったりつく
-  const L = .2 * t.tall, h = .11 * t.tall, low = i === 3 || i === 4, T = low ? h : L + h - .012, S = T + h - .032, X = t.top + t.arm * .7, H = Math.min(.05, t.bottom * .55), R = t.head, a = low ? 0 : t.arm, l = low ? 0 : t.leg;
-  const s = { t, pose: i, lie: i === 5, torso: [0, T, low ? 0 : t.deep], h, head: [0, T + h + R + (low ? .004 : .014), low ? (i === 3 ? .025 : 0) : R] };
-  s.arm = [[[X, S, a], [X + .022, S - .09, a], [X + .026, S - .19, a]], [[X, S, a], [X + .05, S + .07, a], [X + .055, S + .2, a]], [[X, S, a], [X + .09, S + .02, a], [X + .17, S + .07, a]], [[X, S, 0], [X + .04, S - .07, .08], [X - .03, S - .08, .13]], [[X, S, 0], [X + .035, S * .5, 0], [X + .035, .024, .02]], [[X, S, a], [X + .05, S - .08, a], [X + .07, S - .17, a]]][i];
-  s.leg = [0, 1, 5].includes(i) ? [[H, L, l], [H + .002, L / 2, l], [H + .004, 0, l]] : i === 2 ? [[H, L, l], [H + .05, L / 2, l], [H + .11, 0, l]] : i === 3 ? [[H, t.leg, .01], [H + .012, .24, .11], [H, t.leg, .13]] : [[H, t.leg, 0], [H, t.leg, .1], [H + .01, t.leg, .21]]; return s;
+  const L = .2 * t.tall, h = .11 * t.tall, low = i === 4 || i === 7, T = low ? h : L + h - .012, S = T + h - .032, X = t.top + t.arm * .7, H = Math.min(.05, t.bottom * .55), R = t.head, F = i === BELLY ? -1 : 1, a = low ? 0 : t.arm * F, l = low ? 0 : t.leg * F;
+  const s = { pose: i, lie: i === 5 || i === BELLY, belly: i === BELLY, flip: i === 8, t, torso: [0, T, low ? 0 : t.deep * F], h, head: [0, T + h + R + (low ? .004 : .014), low ? (i === 7 ? .025 : 0) : R * F] };
+  if (i === 3) { // うずくまる: ひざと頭を床につけ、丸い背中をいちばん高く見せる
+    const D = Math.max(.1, t.deep * 1.45), y = D + t.leg * .9, q = h + .012; Object.assign(s, { deep: D, wide: Math.max(t.top, t.bottom, .075) * 1.08, n: Math.min(3.4, Math.max(2, t.n * .55)), tilt: 1.86, torso: [0, y, 0], head: [0, R, q + R * .72] });
+    s.arm = [[X - .012, y + .012, q * .62], [X + .03, y * .35, q * .5], [X, t.arm, -q * .35]]; s.leg = [[H + .012, y * .8, -q * .62], [H + .03, -y * .12, q * 1.1], [H + .012, t.leg, -q - .02]]; return s;
+  }
+  s.arm = [[[X, S, a], [X + .022, S - .09, a], [X + .026, S - .19, a]], [[X, S, a], [X + .05, S + .07, a], [X + .055, S + .2, a]], [[X, S, a], [X + .09, S + .02, a], [X + .17, S + .07, a]], 0, [[X, S, 0], [X + .035, S * .5, 0], [X + .035, .024, .02]], [[X, S, a], [X + .05, S - .08, a], [X + .07, S - .17, a]], [[X, S, a], [X + .13, S + .1, a], [.022, T + h + R * 2 + .02, a]], [[X, S, 0], [X + .04, S - .07, .08], [X - .03, S - .08, .13]], [[X, S, a], [X + .035, S + .09, a], [X + .03, S + .2, a]]][i];
+  s.leg = [0, 1, 5].includes(i) || i === 8 ? [[H, L, l], [H + .002, L / 2, l], [H + .004, 0, l]] : i === 2 ? [[H, L, l], [H + .05, L / 2, l], [H + .11, 0, l]] : i === BELLY ? [[H, L, l], [H + .012, L / 2, l], [H + .026, 0, l]] : i === 7 ? [[H, t.leg, .01], [H + .012, .24, .11], [H, t.leg, .13]] : [[H, t.leg, 0], [H, t.leg, .1], [H + .01, t.leg, .21]]; return s;
 }
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 const sq = (c, q, n) => 1 / (Math.abs(c) ** n + Math.abs(q) ** n) ** (1 / n);
 function partPoint(s, part, u, v) {
   const a = u * Math.PI * 2, f = v * Math.PI, r = Math.sin(f), y = -Math.cos(f), c = Math.cos(a), q = Math.sin(a), t = s.t; let p;
   if (part.id === 'head') { const n = t.hn, o = s.head, k = t.head * sq(1, 0, n) / (Math.abs(r * c) ** n + Math.abs(y) ** n + Math.abs(r * q) ** n) ** (1 / n); p = [o[0] + r * c * k, o[1] + y * k, o[2] + r * q * k]; }
-  else if (part.id === 'torso') { const o = s.torso, e = t.n > 2 ? 6 : 2.2, w = (1 - Math.min(1, Math.abs(y)) ** e) ** (1 / e) * sq(c, q, t.n), W = t.bottom + (t.top - t.bottom) * (y + 1) / 2; p = [o[0] + c * w * W, o[1] + y * s.h, o[2] + q * w * t.deep]; }
+  else if (part.id === 'torso') { const o = s.torso, n = s.n || t.n, e = s.wide ? 2.4 : n > 2 ? 6 : 2.2, w = (1 - Math.min(1, Math.abs(y)) ** e) ** (1 / e) * sq(c, q, n), W = s.wide || t.bottom + (t.top - t.bottom) * (y + 1) / 2; p = [o[0] + c * w * W, o[1] + y * s.h, o[2] + q * w * (s.deep || t.deep)]; if (s.tilt) { const C = Math.cos(s.tilt), Q = Math.sin(s.tilt), Y = p[1] - o[1], Z = p[2] - o[2]; p[1] = o[1] + Y * C - Z * Q; p[2] = o[2] + Y * Q + Z * C; } }
   else { // 3点を通る曲線に沿った、太さのそろった棒。q の符号で面の表が外を向く
     const L = s[part.id].map(([x, h, z]) => [x * part.side, h, z]), g = (1 - Math.cos(f)) / 2, m = 1 - g, P = i => m * m * L[0][i] + 2 * m * g * L[1][i] + g * g * L[2][i], T = unit([0, 1, 2].map(i => 2 * m * (L[1][i] - L[0][i]) + 2 * g * (L[2][i] - L[1][i]) + 1e-6));
     const n = unit(cross(part.id === 'leg' ? [1, .02, .03] : [.05, .3, 1], T)), b = cross(T, n), rad = t[part.id] * Math.sqrt(Math.max(0, 1 - Math.abs(2 * g - 1) ** 10)); p = [0, 1, 2].map(i => P(i) + (n[i] * c - b[i] * q) * rad);
   }
-  p = s.lie ? [p[0], p[2], .3 * t.tall - p[1]] : p; return [p[0] * K, p[1] * K + s.dy, p[2] * K + s.dz];
+  if (s.lie) p = s.belly ? [-p[0], -p[2], .3 * t.tall - p[1]] : [p[0], p[2], .3 * t.tall - p[1]]; else if (s.flip) p = [-p[0], -p[1], p[2]]; return [p[0] * K, p[1] * K + s.dy, p[2] * K + s.dz];
 }
 const grid = (nu, nv, f) => { for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) f(i / (nu - 1), j / (nv - 1), i, j); };
 // 格子の面の向きから法線を求める
@@ -49,9 +56,9 @@ for (const p of PARTS) {
   p.start = total; const [x, y, w, h] = p.rect;
   grid(p.nu, p.nv, (u, v, i, j) => { uvs.push((x + .5 + u * (w - 1)) / TW, (y + .5 + v * (h - 1)) / TH); swing.push(p.side ? p.side * (p.id === 'leg' ? 1 : -.8) * (1 - Math.cos(v * Math.PI)) / 2 : 0); if (i < p.nu - 1 && j < p.nv - 1) { const a = total + j * p.nu + i, b = a + p.nu; index.push(a, b, a + 1, b, b + 1, a + 1); } }); total += p.nu * p.nv;
 }
-/** 形の番号 = 体型 * 6 + ポーズ。重い計算は初めて使うときに行う */
+/** 形の番号 = 体型 * N + ポーズ。重い計算は初めて使うときに行う */
 export const SHAPES = TYPES.flatMap(t => POSES.map((_, i) => {
-  const s = build(t, i); s.dz = i < 3 ? -t.deep * K : 0; let made; // 胴の真ん中を軸に回るよう、前後の位置をそろえる
+  const s = build(t, i); s.dz = stands(i) ? -t.deep * K : 0; let made; // 胴の真ん中を軸に回るよう、前後の位置をそろえる
   const make = () => made ||= (() => {
     s.dy = 0; const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const p of PARTS) grid(p.nu, p.nv, (u, v) => partPoint(s, p, u, v).forEach((n, i) => { lo[i] = Math.min(lo[i], n); hi[i] = Math.max(hi[i], n); })); s.dy = -lo[1];
     const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
@@ -69,8 +76,9 @@ export function reach(i, yaw, x, z) {
 }
 /** 正面から見た影絵のボタン画像 */
 export function icon(i, size = 72) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, k = size * 2; c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
-  g.beginPath(); for (let n = 0; n < index.length; n += 3) { for (let m = 0; m < 3; m++) { const q = index[n + m] * 3, x = size / 2 + (lie ? P[q + 2] : P[q]) * k, y = lie ? size / 2 + P[q] * k : size * .95 - P[q + 1] * k; m ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); } g.fill('nonzero'); g.stroke(); return c;
+  const c = document.createElement('canvas'), g = c.getContext('2d'), P = SHAPES[i].pos, lie = SHAPES[i].lie, side = i % N === 3 || i % N === 7, k = size * ([3, 4, 7].includes(i % N) ? 3 : 2); // まるくなるポーズは横から見せる
+  c.width = c.height = size; g.fillStyle = g.strokeStyle = '#2b1c33';
+  g.beginPath(); for (let n = 0; n < index.length; n += 3) { for (let m = 0; m < 3; m++) { const q = index[n + m] * 3, x = size / 2 + (lie || side ? P[q + 2] : P[q]) * k, y = lie ? size / 2 + P[q] * k : size * .95 - P[q + 1] * k; m ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); } g.fill('nonzero'); g.stroke(); return c;
 }
 const CUBE = .024, cube = (a, b, c) => (a + 50) * 1e4 + (b + 50) * 100 + c + 50;
 export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこにあり、どちらを向くか。塗るときに近くの粒だけ見られるよう、24mmのます目にも分けておく
@@ -89,15 +97,10 @@ export function texels(s) { s.half; // 絵の具の1粒ずつが体のどこに�
 
 const M = c => new THREE.MeshLambertMaterial({ color: c });
 const hatMat = M(0xffd23e), bandMat = M(0x2b6fd6);
-const spot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(30,15,40,.55)'); r.addColorStop(1, 'rgba(30,15,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); })(), soft = Object.assign(spot.clone(), { opacity: .5 }), spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const spot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(30,15,40,.4)'); r.addColorStop(1, 'rgba(30,15,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); })(), spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-/** 体に落ちる影は、体のない時に焼いた影の画像(still)から読む。自分の影で体が暗くならず、机の下などの暗さだけが体に乗る */
-export const still = { value: null }, SEEK = 2.275; // SEEK = さがす人の大きさ(かくれる人の何倍か)
-const lit = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); lit.needsUpdate = true; still.value = lit;
-export const setStill = t => { still.value = t || lit; };
-function skin(map) {
-  const m = new THREE.MeshLambertMaterial({ map }); m.onBeforeCompile = s => { s.uniforms.stillMap = still; s.fragmentShader = 'uniform sampler2D stillMap;\n' + s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('directionalShadowMap[ i ]', 'stillMap')); }; return m;
-}
+/** さがす人の大きさ(かくれる人の何倍か) */
+export const SEEK = 2.275;
 const Y = new THREE.Vector3(0, 1, 0), turnQ = new THREE.Quaternion();
 /** まっすぐ上を up へ傾ける回転 */
 export const tilt = up => new THREE.Quaternion().setFromUnitVectors(Y, up);
@@ -109,10 +112,10 @@ export class Body {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .18, 0), .48);
     this.px = new Uint8Array(TW * TH * 4); this.tex = new THREE.DataTexture(this.px, TW, TH); this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.tex.wrapS = THREE.RepeatWrapping;
-    this.mesh = new THREE.Mesh(g, skin(this.tex)); this.mesh.receiveShadow = true; this.mesh.userData.body = this; this.root.add(this.mesh);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: this.tex })); this.mesh.receiveShadow = true; this.mesh.layers.enable(LAYER); this.mesh.userData.body = this; this.root.add(this.mesh);
     this.spot = new THREE.Mesh(spotGeo, spot); this.spot.position.y = .0015; this.root.add(this.spot);
     this.hat = new THREE.Group(); const top = new THREE.Mesh(new THREE.CylinderGeometry(.2, .25, .2, 18), hatMat), brim = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .05, 18), bandMat); top.position.y = .12; this.hat.add(top, brim); this.hat.visible = false; this.hat.scale.setScalar(.3 * K); this.root.add(this.hat);
-    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.flat = 0; this.face = null; this.up = new THREE.Vector3(0, 1, 0); this.reset();
+    this.shape = 0; this.from = 0; this.t = 1; this.ops = []; this.walk = 0; this.shake = 0; this.shaking = this.tight = false; this.air = 0; this.snaps = []; this.locked = false; this.up = new THREE.Vector3(0, 1, 0); this.reset();
   }
   reset(color = BLANK) { this.ops = []; this.snaps = []; this.base = color; this.flood(color); }
   flood(c) { const p = this.px, r = c >> 16, g = c >> 8 & 255, b = c & 255; for (let i = 0; i < p.length; i += 4) { p[i] = r; p[i + 1] = g; p[i + 2] = b; p[i + 3] = 255; } this.tex.needsUpdate = true; }
@@ -137,21 +140,18 @@ export class Body {
   }
   setShape(i) { if (i === this.shape || !SHAPES[i]) return; this.from = this.shape; this.shape = i; this.t = 0; }
   setSeeker(v) { this.root.scale.setScalar(v ? SEEK : 1); this.hat.visible = v; if (v && !this.pail) { this.pail = bucket(); this.pail.scale.setScalar(.51); this.root.add(this.pail); this.placed = false; } if (this.pail) this.pail.visible = v; }
-  /** 固まっている間、体の光の当たり方をまわりの面にそろえる。n = 触れている壁や床の向き(世界の x, y, z)、yaw = 体の向き。low より下は、うしろに床が見えるので床にそろえる */
-  blendInto(n, yaw, low = 0) { this.edge = low; n = new THREE.Vector3(...n).applyQuaternion(tilt(this.up).invert()).toArray(); const c = Math.cos(yaw), q = Math.sin(yaw); this.face = [n[0] * c - n[2] * q, n[1], n[0] * q + n[2] * c]; this.placed = false; }
   /** 体の向き。斜面では、足もとの面の向き up に合わせて傾ける */
   stand(yaw) { this.root.quaternion.copy(tilt(this.up)).multiply(turnQ.setFromAxisAngle(Y, yaw)); }
   update(dt, speed = 0) {
-    const goal = this.locked && this.face ? 1 : 0, still = this.flat === goal; this.flat = goal > this.flat ? Math.min(1, this.flat + dt * 4) : Math.max(goal, this.flat - dt * 8);
     const mv = speed > .2 && !this.locked; this.amp = (this.amp || 0) + ((mv ? 1 : 0) - (this.amp || 0)) * Math.min(1, dt * 12); if (this.amp < .02) this.amp = 0; this.walk += dt * speed * 3;
-    if (this.t < 1 || !this.placed || this.amp || this.swung || !still) {
+    if (this.t < 1 || !this.placed || this.amp || this.swung) {
       this.t = Math.min(1, this.t + dt * 6); const a = SHAPES[this.from], b = SHAPES[this.shape], k = this.t * this.t * (3 - 2 * this.t), P = this.geo.attributes.position, N = this.geo.attributes.normal;
-      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; if (this.flat) { const j = i % 3, w = this.edge ? Math.max(0, Math.min(1, .5 + (b.pos[i - j + 1] - this.edge) / .024)) : 1; N.array[i] += (this.face[j] * w + (j === 1 ? 1 - w : 0) - N.array[i]) * this.flat; } } this.swung = this.amp > 0; if (this.amp && this.shape % 6 < 3) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
+      for (let i = 0; i < P.array.length; i++) { P.array[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * k; N.array[i] = a.nor[i] + (b.nor[i] - a.nor[i]) * k; } this.swung = this.amp > 0; if (this.amp && stands(this.shape)) { const g = Math.sin(this.walk) * .1 * K * this.amp; for (let i = 0; i < swing.length; i++) P.array[i * 3 + 2] += swing[i] * g; } P.needsUpdate = N.needsUpdate = true;
       const top = partPoint(b, PARTS[0], 0, .9); this.hat.scale.setScalar(K * b.t.head * (b.t.hn > 2 ? 5.6 : 4.6)); this.hat.position.set(0, top[1] - .02 * K, b.head[2] * K + b.dz); // 頭の真上にのせる
       this.hat.rotation.x = 0; if (b.lie) { const q = partPoint(b, PARTS[0], 0, 1); this.hat.position.set(q[0], q[1], q[2] + .02 * K); this.hat.rotation.x = -Math.PI / 2; } if (this.pail) { const q = b.lie ? [.14, .1, -.06] : partPoint(b, PARTS[2], .25, 1); this.pail.position.set(...q); } this.spot.scale.set(b.half[0] * 2.5, 1, b.lie ? b.half[0] * 4.4 : Math.max(.06, b.half[0] * 1.6)); this.placed = true;
     }
     // 狭い隙間に入っている間だけ、ときどき「ぷるっ」と震える
-    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.mesh.castShadow = this.locked && this.solid; this.spot.visible = this.air < .03; this.spot.material = this.mesh.castShadow ? soft : spot; // 固まると、体の形の影が落ちるぶん、足もとの影はうすくする
+    this.shake = this.shaking ? this.shake + dt : 0; this.mesh.rotation.z = Math.sin(this.shake * 60) * (this.shaking ? .07 : 0); this.spot.visible = this.air < .03;
     this.mesh.position.y = mv ? Math.abs(Math.sin(this.walk)) * .02 * K : 0;
   }
   dispose() { this.geo.dispose(); this.tex.dispose(); this.mesh.material.dispose(); this.root.removeFromParent(); }

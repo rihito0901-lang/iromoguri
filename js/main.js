@@ -6,6 +6,7 @@ import { MAPS, mapById } from './maps/index.js';
 import { Host, RANGE, EYE, PRONE } from './host.js';
 import { heldBucket } from './bucket.js';
 import * as net from './net.js';
+import * as fude from './fudeyoke.js';
 import { sfx, unlock, setSong, setMuted, isMuted } from './audio.js';
 
 const $ = id => document.getElementById(id), B = document.body, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
@@ -83,8 +84,8 @@ function onMsg(m) {
   if (m.t === 'shot') { const p = V(...m.to); splash(p, 14); if (m.id !== G.id) sfx('splash', near(p)); }
   if (m.t === 'whistle') { const b = bodies.get(m.id); if (b) { const p = V(b.cur.x, b.cur.y + .5, b.cur.z), d = p.clone().sub(cam.position), r = V(1, 0, 0).applyQuaternion(cam.quaternion); sfx('whistle', Math.max(.12, near(p)), clamp(d.normalize().dot(r), -1, 1)); if (m.id === G.id) toast('ないてしまった!'); } }
   if (m.t === 'caught') {
-    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .06, b.cur.z), 30, .7); b.role = m.role; if (m.role === 'seek') b.setSeeker(true); else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
-    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = bodyType * 6; role(m.role); view.pitch = m.role === 'seek' ? 0 : .3; if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
+    const b = bodies.get(m.id); feed(`${nameOf(m.by)} が ${nameOf(m.id)} を見つけた`); if (b) { splash(V(b.cur.x, b.cur.y + .06, b.cur.z), 30, .7); b.role = m.role; if (m.role === 'seek') { b.setSeeker(true); if (m.at) { const [x, y, z, yaw] = m.at, o = { x, y, z, yaw, sh: b.cur.sh - b.cur.sh % 6, lk: 0 }; Object.assign(b.cur, o); Object.assign(b.to, o); b.lean = b.to2 = null; b.sink = b.low = 0; } } else b.root.visible = false; } sfx('caught', m.by === G.id || m.id === G.id ? 1 : .5);
+    if (m.id === G.id) { banner(m.role === 'seek' ? '見つかった! さがす側へ' : '見つかった!'); self.lk = 0; self.sh = bodyType * 6; role(m.role); view.pitch = m.role === 'seek' ? 0 : .3; if (m.at) { Object.assign(self, { x: m.at[0], y: m.at[1], z: m.at[2], yaw: m.at[3], vy: 0 }); view.yaw = m.at[3]; } if (m.role === 'ghost') G.watch = m.by; } else if (m.by === G.id) banner('みつけた!', 1200); drawCount();
   }
   if (m.t === 'bye') { bodies.get(m.id)?.dispose(); bodies.delete(m.id); feed(`${m.name} が出ました`); }
 }
@@ -101,8 +102,8 @@ function points(b) {
   for (let i = 0; i < P.length; i += 3) { p.set(P[i], P[i + 1], P[i + 2]).applyQuaternion(q); W[i] = p.x + b.cur.x; W[i + 1] = p.y + b.cur.y - (b.low || 0); W[i + 2] = p.z + b.cur.z; } return W;
 }
 function setPhase(m) {
-  const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return;
-  if (m.phase === 'prep') { banner(G.role === 'hide' ? 'かくれよう!' : G.role === 'seek' ? 'あなたは さがす人' : '観戦中'); sfx('go'); if (G.role === 'hide') toast('場所を決めて「ぬる」で体に色をつけよう', 4500); }
+  const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return; $('here').hidden = true;
+  if (m.phase === 'prep') { fude.restart(); if (G.role !== 'seek') banner(G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast('場所を決めて「ぬる」で体に色をつけよう', 4500); }
   if (m.phase === 'hunt') { banner('さがせ!'); sfx('go'); view.pitch = G.role === 'seek' ? 0 : view.pitch; }
   if (m.phase === 'result') { document.exitPointerLock?.(); paintMode(false); showResult(m.res); }
   if (m.phase === 'lobby') { clearBodies(); screen('lobby'); drawLobby(); }
@@ -126,8 +127,8 @@ $('start').onclick = () => { unlock(); G.send({ t: 'start' }); };
 function showResult(r) {
   if (!r) return; const mine = r.rows.find(x => x.id === G.id); $('rtitle').textContent = r.win === 'hide' ? 'かくれる側の勝ち' : 'さがす側の勝ち'; sfx(!mine || mine.first === r.win ? 'win' : 'lose'); const rows = [...r.rows].sort((a, b) => b.score - a.score);
   $('rows').replaceChildren(...rows.map(x => { const l = document.createElement('li'); l.dataset.id = x.id; [x.name, x.first === 'seek' ? `${x.got}人みつけた` : x.safe ? 'かくれきった' : `${x.out}秒で発見`, `+${x.gain} 計${x.score}`].forEach(s => { const e = document.createElement('span'); e.textContent = s; l.append(e); }); return l; }));
-  G.tour = r.rows.filter(x => x.at); G.ti = -1; G.tt = 0; ladle.visible = false;
-  for (const b of bodies.values()) b.root.visible = false; for (const x of G.tour) { const b = bodyOf(x.id); Object.assign(b.cur, x.at, { lk: 1 }); Object.assign(b.to, b.cur); b.root.visible = true; b.setSeeker(false); b.setShape(x.at.sh); b.show = false; footing(b); b.up.copy(b.slope?.n || UP); b.sink = b.low; }
+  G.tour = r.rows.filter(x => x.at); G.ti = -1; G.tt = 0; ladle.visible = false; $('here').hidden = true;
+  for (const b of bodies.values()) b.root.visible = false; for (const x of G.tour) { const b = bodyOf(x.id); Object.assign(b.cur, x.at, { lk: x.at.lk ?? 1 }); Object.assign(b.to, b.cur); b.root.visible = true; b.setSeeker(false); b.setShape(x.at.sh); b.show = false; footing(b); b.up.copy(b.slope?.n || UP); b.sink = b.low; }
 }
 function tour(dt) {
   if (!G.tour?.length) return; G.tt -= dt; if (G.tt <= 0) {
@@ -135,8 +136,9 @@ function tour(dt) {
     for (let i = 0; i < 12; i++) { const y = a.yaw + i * Math.PI / 6, d = world.cast({ x: o.x + Math.sin(y) * .04, y: o.y, z: o.z + Math.cos(y) * .04 }, { x: Math.sin(y), y: .12, z: Math.cos(y) }, 5) + Math.cos(i * Math.PI / 6) * 2; if (d > best) { best = d; by = y; } }
     const at = (D, up) => V(clamp(o.x + Math.sin(by) * D, -world.W / 2 + .05, world.W / 2 - .05), o.y + up, clamp(o.z + Math.cos(by) * D, -world.D / 2 + .05, world.D / 2 - .05)), D = clamp(best - .2, .3, 2); G.shot = { p: at(D, s.lie ? .9 : .4), near: at(Math.min(.6, D), s.lie ? .55 : .12), o }; $('rname').textContent = `${x.name} はどこ?`; bodies.get(x.id).show = false; for (const l of $('rows').children) l.classList.toggle('now', l.dataset.id === x.id);
   }
-  const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); splash(V(b.cur.x, b.cur.y + SHAPES[b.cur.sh].half[1] * 2, b.cur.z), 10, .35); }
+  const x = G.tour[G.ti], b = bodies.get(x.id); if (b && !b.show && G.tt < 2.4) { b.show = true; $('rname').textContent = `ここ! ${x.name}(${x.safe ? 'かくれきった' : `${x.out}秒で発見`})`; sfx('pick'); }
   cam.position.lerp(b?.show ? G.shot.near : G.shot.p, G.tt > 3.95 ? 1 : .09); cam.lookAt(G.shot.o);
+  const h = $('here'); h.hidden = !b?.show; if (b?.show) { cam.updateMatrixWorld(); const p = mid(b).project(cam); h.style.left = `${(p.x + 1) / 2 * innerWidth}px`; h.style.top = `${(1 - p.y) / 2 * innerHeight}px`; } // 動かさずに、まるで場所だけを示す
 }
 $('rnext').onclick = $('skip').onclick = () => G?.send({ t: 'end' });
 $('nextw').onclick = () => { const L = G.ps.filter(p => p.id !== G.id && (p.role === 'hide' || p.role === 'seek')); if (L.length) G.watch = L[(L.findIndex(p => p.id === G.watch) + 1) % L.length].id; };
@@ -249,26 +251,27 @@ let prev = performance.now(), sent = 0, frame = 0, slow = 0, tickS = -1;
 function loop(now) {
   requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world) return;
   if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); if (ratio < 1.2) world.sun.castShadow = false; resize(); slow = .02; } }
-  if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt); gl.render(scene, cam);
+  if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt);
+  if (G && B.dataset.screen === 'play' && G.role === 'seek' && G.phase === 'prep') { fude.play(raw); if (frame % 60) return; } gl.render(scene, cam); // 待ち時間は、うしろに隠れている3Dをほとんど描かない
 }
 function play(dt, now) {
   cool -= dt; const active = G.role === 'hide' || G.role === 'seek', me = bodies.get(G.id); let sp = 0;
   if (G.phase !== 'result' && active && me) { sp = move(dt); Object.assign(me.cur, { x: self.x, y: self.y, z: self.z, yaw: self.yaw, sh: self.sh, lk: self.lk }); if (now - sent > 80) { sent = now; flush(); G.send({ t: 's', v: [self.x, self.y, self.z, self.yaw, self.pitch].map(v => Math.round(v * 1000) / 1000).concat(self.sh, self.lk) }); } }
   for (const [id, b] of bodies) {
     let v = id === G.id ? sp : 0; if (id !== G.id && G.phase !== 'result') { const k = 1 - Math.exp(-dt * 13), c = b.cur, t = b.to, ox = c.x, oz = c.z; c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k; c.yaw += Math.atan2(Math.sin(t.yaw - c.yaw), Math.cos(t.yaw - c.yaw)) * k; c.sh = t.sh; c.lk = t.lk; v = Math.hypot(c.x - ox, c.z - oz) / (dt || 1); }
-    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, WIDE, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk && !(G.phase === 'result' && b.show); if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (at + b.cur.lk !== b.at && (frame + b.slot) % 4 === 0) { b.at = at + b.cur.lk; footing(b); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); b.up.lerp(b.slope?.n || UP, Math.min(1, dt * 14)).normalize(); }
+    b.setShape(b.cur.sh); b.air = b.role === 'hide' && G.phase !== 'result' ? b.cur.y - world.ground(b.cur.x, b.cur.z, WIDE, b.cur.y) : 0; if ((frame + (b.slot ||= Math.ceil(Math.random() * 20))) % 20 === 0) b.tight = b.role === 'hide' && G.phase !== 'result' && world.tight(b.cur, SHAPES[b.cur.sh].half); { const on = b.tight && G.phase !== 'result' && rattling(G.end - Date.now(), id); if (on && !b.shaking) { const p = V(b.cur.x, b.cur.y, b.cur.z), D = p.distanceTo(cam.position), side = p.sub(cam.position).normalize().dot(V(1, 0, 0).applyQuaternion(cam.quaternion)); sfx('rattle', id === G.id ? .6 : G.role === 'seek' && G.phase !== 'hunt' ? 0 : clamp(1 - D / 5, 0, 1), clamp(side, -1, 1)); } b.shaking = on; } b.locked = !!b.cur.lk; if (b.role === 'hide' && G.phase !== 'result') { const at = `${Math.round(b.cur.x * 500)},${Math.round(b.cur.y * 500)},${Math.round(b.cur.z * 500)},${b.cur.sh},${Math.round(b.cur.yaw * 9)}`; if (at + b.cur.lk !== b.at && (frame + b.slot) % 4 === 0) { b.at = at + b.cur.lk; footing(b); } b.sink = (b.sink || 0) + ((b.low || 0) - (b.sink || 0)) * Math.min(1, dt * 14); b.up.lerp(b.slope?.n || UP, Math.min(1, dt * 14)).normalize(); }
     if (b.role === 'hide' && G.phase !== 'result') { // 触れている壁の凹凸に、歩いている間も体を寄せる
       const at = `${Math.round(b.cur.x * 1e3)},${Math.round(b.cur.y * 1e3)},${Math.round(b.cur.z * 1e3)},${b.cur.sh},${Math.round(b.cur.yaw * 40)}`; if (at !== b.rest) { b.rest = at; b.still = 0; if ((frame + b.slot) % 3 === 0) b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); } else if (b.still !== -1 && (b.still += dt) > .15) { b.still = -1; if (b.slope) b.up.copy(b.slope.n); b.to2 = b.slope?.foot ? null : world.lean(b.cur, points(b)); const w = world.wall(b.cur, SHAPES[b.cur.sh].half[1], .18), on = w && w.dist - reach(b.cur.sh, b.cur.yaw, -w.nx, -w.nz) < .015; b.blendInto(on && !SHAPES[b.cur.sh].lie ? [w.nx * Math.sqrt(1 - (w.ny || 0) ** 2), w.ny || 0, w.nz * Math.sqrt(1 - (w.ny || 0) ** 2)] : b.slope?.foot ? b.slope.n.toArray() : [0, 1, 0], b.cur.yaw, on ? (w.ny < 0 ? .08 : .018) : 0); }
       b.lean ||= { x: 0, z: 0 }; const k = Math.min(1, dt * 14); b.lean.x += ((b.to2?.x || 0) - b.lean.x) * k; b.lean.z += ((b.to2?.z || 0) - b.lean.z) * k;
     }
-    b.root.position.set(b.cur.x + (b.lean?.x || 0), b.cur.y - (b.sink || 0) + (G.phase === 'result' && b.show ? Math.abs(Math.sin(now / 160)) * .03 : 0), b.cur.z + (b.lean?.z || 0)); if (b.role === 'seek' && G.phase !== 'result') b.up.copy(UP); b.stand(b.cur.yaw + (b.role === 'seek' && b.cur.sh % 6 === 5 ? Math.PI : 0)); b.update(dt, v);
+    b.root.position.set(b.cur.x + (b.lean?.x || 0), b.cur.y - (b.sink || 0), b.cur.z + (b.lean?.z || 0)); if (b.role === 'seek' && G.phase !== 'result') b.up.copy(UP); b.stand(b.cur.yaw + (b.role === 'seek' && b.cur.sh % 6 === 5 ? Math.PI : 0)); b.update(dt, v);
     if (G.phase !== 'result') b.root.visible = b.role !== 'ghost' && !(id === G.id && G.role === 'seek');
   }
   document.body.classList.toggle('tight', G.role === 'hide' && !!me?.tight);
   if (G.phase === 'result') { if (innerWidth < innerHeight) cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .17, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset(); tour(dt); } else if (G.role === 'seek') { if (cam.view?.enabled) cam.clearViewOffset(); G.eye = (G.eye ?? EYE) + ((lying() ? PRONE : EYE) - (G.eye ?? EYE)) * Math.min(1, dt * 11); cam.position.set(self.x, self.y + G.eye, self.z); cam.rotation.set(view.pitch, view.yaw + Math.PI, 0, 'YXZ'); G.tank = Math.min(6, G.tank + (G.phase === 'hunt' ? dt / 2.5 : 0)); G.swing = Math.max(0, (G.swing || 0) - dt * 4); ladle.visible = G.phase === 'hunt'; { const k = Math.sin(G.swing * Math.PI), tall = cam.aspect < 1, step = Math.min(1, sp / 3) * .012; ladle.scale.x = tall ? .3 : -.3; ladle.position.set((tall ? -.07 : .3) - k * .05, (tall ? -.2 : -.19) + k * .1 + Math.abs(Math.sin(now / 150)) * step, -.66 - k * .12).multiplyScalar(.3); ladle.userData.pail.rotation.set(.12 - k * 1.7, .25, Math.sin(now / 150) * step * 6); } drawTank(); }
   else if (G.role === 'hide') { const h = SHAPES[self.sh].half[1] + (painting ? 0 : .045), u = me?.up || UP; orbit({ x: self.x + u.x * h, y: self.y + (u.y - 1) * h, z: self.z + u.z * h }, h); }
   else { let w = bodies.get(G.watch); if (!w || w.role === 'ghost') { const n = G.ps.find(p => p.id !== G.id && (p.role === 'seek' || p.role === 'hide')); G.watch = n?.id; w = bodies.get(G.watch); } if (w) { orbit(w.cur, w.role === 'seek' ? .7 : .135); $('watch').textContent = `${nameOf(G.watch)} を観戦中`; } }
-  const s = Math.max(0, Math.ceil((G.end - Date.now()) / 1000)); if (s !== tickS) { tickS = s; $('time').textContent = $('blindt').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('phase').textContent = { prep: '準備', hunt: 'さがす時間', result: '結果発表' }[G.phase] || ''; $('clock').classList.toggle('hurry', s <= 10); if (s && s <= 5 && G.phase !== 'result') sfx('tick'); }
+  const s = Math.max(0, Math.ceil((G.end - Date.now()) / 1000)); if (s !== tickS) { tickS = s; $('time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('phase').textContent = { prep: '準備', hunt: 'さがす時間', result: '結果発表' }[G.phase] || ''; $('clock').classList.toggle('hurry', s <= 10); if (s && s <= 5 && G.phase !== 'result') sfx('tick'); }
 }
 let tk = -1; function drawTank() { const n = Math.floor(G.tank); if (n === tk) return; tk = n; $('tank').innerHTML = Array.from({ length: 6 }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join(''); }
 
@@ -292,5 +295,5 @@ for (const b of document.querySelectorAll('.leave')) b.onclick = () => { $('quit
 setInterval(() => { if (G?.link) { G.send({ t: 'hb' }); if (Date.now() - G.heard > 25000) rejoin(); } }, 5000);
 async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch {} } document.addEventListener('visibilitychange', () => { if (!document.hidden && !G && !busy && net.canOnline()) net.refresh(); if (!document.hidden && G) { G.heard = Date.now(); keepAwake(); if (G.host && !G.practice) toast(G.phase === 'lobby' ? '部屋を開き直しました。友だちが入れます' : '部屋を作った人が画面を離れると、全員の対戦が止まります', 4000); } });
 const q = new URLSearchParams(location.search).get('r'); if (q && net.canOnline()) { $('code').value = net.cleanCode(q).slice(0, 5); status('名前を入れて「入る」を押してください'); }
-titleScene(); requestAnimationFrame(loop); if (net.canOnline()) net.refresh();
+fude.setup($('fude')); titleScene(); requestAnimationFrame(loop); if (net.canOnline()) net.refresh();
 if (/[?&]debug/.test(location.search)) window.__iro = { get G() { return G; }, get world() { return world; }, bodies, self, view, cam, THREE };

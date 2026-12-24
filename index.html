@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>いろもぐり</title>
-<meta name="claude:search" content="ブラウザで遊べる3Dの擬態かくれんぼ対戦ゲーム。身長13cmの記号のような小さな人の体に色を塗り、ポーズを変えて景色に溶け込む。さがす側は水をかけて見つける。銭湯、夜の市場、学校、森の4マップ、CPU対戦つき。スマホとPCに対応。">
+<meta name="claude:search" content="ブラウザで遊べる3Dの擬態かくれんぼ対戦ゲーム。身長19cmの記号のような小さな人の体に色を塗り、ポーズを変えて景色に溶け込む。さがす側は水をかけて見つける。銭湯、夜の市場、学校、森の4マップ、CPU対戦つき。スマホとPCに対応。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="description" content="体に色を塗って景色にもぐる、オンライン擬態かくれんぼ">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -37,8 +37,8 @@
 
 <div id="hud">
   <div id="top"><button class="leave icon" aria-label="退出する">✕</button><div id="clock"><b id="time">0:00</b><span id="phase"></span></div><div id="count"></div></div>
-  <div id="cross"></div><div id="banner"></div><div id="narrow">狭いところにいます。<br>音が鳴って気づかれやすいです</div><div id="toast" role="status"></div><div id="feed"></div>
-  <div id="blind"><h2>めかくし中</h2><b id="blindt"></b><p>みんなが塗って隠れています。<br>はじまったら、あやしい物に水をかけよう。</p></div>
+  <div id="cross"></div><div id="here" hidden></div><div id="banner"></div><div id="narrow">狭いところにいます。<br>音が鳴って気づかれやすいです</div><div id="toast" role="status"></div><div id="feed"></div>
+  <div id="blind"><canvas id="fude" aria-label="待ち時間のミニゲーム ふでよけ"></canvas><p>あなたは さがす人です。<br>みんなが隠れるまで、これで待っていてください。</p></div>
   <div id="stick"><i></i></div>
   <div id="shapes"><button id="tab-pose">ポーズ</button><button id="tab-type">体型</button><div id="poses" class="picks"></div><div id="types" class="picks"></div></div>
   <div id="acts"><button id="jump">ジャンプ</button><button id="turnl" aria-label="左に回す">↺</button><button id="turnr" aria-label="右に回す">↻</button><button id="lock">かたまる</button><button id="paint">ぬる</button><button id="whistle">なく<small>+30点</small></button></div>
@@ -56,7 +56,7 @@
 
 <dialog id="how"><h2>遊びかた</h2>
   <h3>かくれる人</h3><p>準備時間のあいだに場所を決めます。「ひろう」で景色の色を取り、体を指でなぞって塗ります。体の外をなぞると見る角度が変わり、2本指で拡大できます。「視点固定」を押すと、塗っている間に角度が動きません。</p>
-  <p>身長は約13cm。5つの体型と6つのポーズから選んで「かたまる」と動かなくなります。壁のそばなら、ジャンプ中でも張りつけます。狭い隙間に入ると、ときどき震えてカタカタ音が鳴り、近くの人に聞こえます。銭湯と学校のロッカーは、扉が1つだけ開いていて中に隠れられます。開く場所は毎回変わります。</p>
+  <p>身長は約19cm。5つの体型と6つのポーズから選んで「かたまる」と動かなくなります。壁のそばなら、ジャンプ中でも張りつけます。狭い隙間に入ると、ときどき震えてカタカタ音が鳴り、近くの人に聞こえます。銭湯と学校のロッカーは、扉が1つだけ開いていて中に隠れられます。開く場所は毎回変わります。</p>
   <p>探されている間に「なく」と30点もらえますが、声で場所がばれます。</p>
   <h3>さがす人</h3><p>画面中央に合わせて「ばしゃ!」で水をかけます。水は6回分で、少しずつたまります。「のぞく」で遠くを拡大、「うつ伏せ」で床すれすれから机やベンチの下を見られます。残り30秒からは、隠れた人が勝手に鳴きます。</p>
   <h3>勝ち負け</h3><p>全員見つければさがす側の勝ち、1人でも残ればかくれる側の勝ちです。「ふえおに」では、見つかった人もさがす側になります。</p>

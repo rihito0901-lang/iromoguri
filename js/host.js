@@ -66,8 +66,9 @@ export class Host {
   shot(p, m) {
     if (this.phase !== 'hunt' || p.role !== 'seek' || Date.now() - (p.sh || 0) < 300 || !Array.isArray(m.to) || m.to.length !== 3 || !m.to.every(Number.isFinite)) return; p.sh = Date.now(); this.all({ t: 'shot', id: p.id, to: m.to });
     const q = this.players.get(m.hit); if (q?.role !== 'hide' || Math.hypot(q.s.x - p.s.x, q.s.z - p.s.z) > RANGE + 2) return;
-    q.out = (Date.now() - this.t0) / 1000; q.fin = { ...q.s, ops: q.ops.length }; q.by = p.id; q.role = this.set.mode === 'spread' ? 'seek' : 'ghost'; p.got++; p.bonus += 100; q.brain = null;
-    this.all({ t: 'caught', id: q.id, by: p.id, role: q.role }); this.lobby(); this.check();
+    q.out = (Date.now() - this.t0) / 1000; q.fin = { ...q.s, ops: q.ops.length }; q.by = p.id; q.role = this.set.mode === 'spread' ? 'seek' : 'ghost'; p.got++; p.bonus += 100; q.brain = null; let at; // さがす側に変わる人は、さがす人の開始位置から始める(その場で大きくなると、物に埋まるため)
+    if (q.role === 'seek') { const L = this.io.world().spawn.seek, [x, y, z] = L[Math.floor(Math.random() * L.length)]; at = [x, y, z, Math.atan2(-x, -z)]; Object.assign(q.s, { x, y, z, yaw: at[3], sh: q.s.sh - q.s.sh % 6, lk: 0 }); }
+    this.all({ t: 'caught', id: q.id, by: p.id, role: q.role, at }); this.lobby(); this.check();
   }
   check(left) {
     const hide = this.list.filter(p => p.role === 'hide'), seek = this.list.filter(p => p.role === 'seek');
@@ -78,7 +79,7 @@ export class Host {
     const alive = this.list.filter(p => p.role === 'hide'), total = this.set.hunt; const win = this.t0 && !alive.length ? 'seek' : 'hide';
     const rows = this.list.filter(p => p.first).map(p => {
       let g = p.bonus || 0; if (p.first === 'hide') g += p.role === 'hide' ? 200 : Math.round((p.out || 0) / total * 120); if (p.first === win) g += 50; p.score += g;
-      return { id: p.id, name: p.name, first: p.first, safe: p.role === 'hide', out: Math.round(p.out || 0), got: p.got, gain: g, score: p.score, at: p.first === 'hide' ? (({ x, y, z, yaw, sh }) => ({ x, y, z, yaw, sh }))(p.fin || p.s) : null };
+      return { id: p.id, name: p.name, first: p.first, safe: p.role === 'hide', out: Math.round(p.out || 0), got: p.got, gain: g, score: p.score, at: p.first === 'hide' ? (({ x, y, z, yaw, sh, lk }) => ({ x, y, z, yaw, sh, lk }))(p.fin || p.s) : null };
     });
     const n = rows.filter(r => r.at).length; this.phase = 'result'; this.t0 = 0; this.res = { win, rows }; this.end = Date.now() + Math.min(45, 6 + n * 4) * 1000; this.all(this.phaseMsg()); this.lobby();
   }

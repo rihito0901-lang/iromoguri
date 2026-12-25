@@ -3,6 +3,7 @@ import { pattern as P } from '../textures.js';
 export default {
   id: 'gakko', name: 'ほうかごの学校', note: '机の下、本棚、用具置き場。色と形がそろった物が多い',
   swatch: ['#4f8f6b', '#f2cf73', '#e9eef0', '#d9654f'], seed: 41,
+  thumb: '50% 95%',
   size: [28, 20], sky: '#ffd9a0', fog: [32, 75],
   song: { scale: [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3], beat: .24, type: 'square' },
   light: { sky: 0xfff6e6, ground: 0xbfa58c, hemi: 2.1, sun: 0xffdca8, power: 1.6, dir: [.6, 1, .25] },

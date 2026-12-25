@@ -25,6 +25,7 @@ const PLAN = [
 ];
 export default {
   id: 'bijutsu', name: 'ないしょの美術館', seed: 105,
+  thumb: '38% 80%',
   size: [28, 21], sky: '#cfd9ea', fog: [32, 75],
   song: { scale: [220, 246.9, 277.2, 329.6, 370, 440, 493.9, 554.4], beat: .34, type: 'triangle' },
   light: { sky: 0xffffff, ground: 0xb7a79c, hemi: 2.05, sun: 0xfff0d8, power: 1.25, dir: [.35, 1, .4] },

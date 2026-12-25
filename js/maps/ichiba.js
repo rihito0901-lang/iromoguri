@@ -3,6 +3,7 @@ import { pattern as P } from '../textures.js';
 export default {
   id: 'ichiba', name: 'まよなか市場', note: '果物の山、木箱、しましま屋根。物かげの多い夜の市場',
   swatch: ['#3a3f78', '#f05d5e', '#ffd166', '#58b09c'], seed: 77,
+  thumb: '72% 69%',
   size: [28, 22], sky: '#2c2f63', fog: [32, 75],
   light: { sky: 0xcfd2ff, ground: 0x8a6f8c, hemi: 2.2, sun: 0xffe7c4, power: 1.3, dir: [.45, 1, -.3] },
   build(b) {

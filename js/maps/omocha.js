@@ -1,0 +1,59 @@
+import { pattern as P } from '../textures.js';
+
+export default {
+  id: 'omocha', name: '巨人のおもちゃ箱', seed: 330,
+  thumb: '83% 75%',
+  size: [28, 22], sky: '#dcecf5', fog: [30, 75],
+  song: { scale: [196, 246.9, 293.7, 329.6, 392, 493.9, 587.3, 659.3], beat: .28, type: 'square' },
+  light: { sky: 0xffffff, ground: 0xc9ac90, hemi: 2.05, sun: 0xfff0d4, power: 1.35, dir: [-.4, 1, .45] },
+  build(b) {
+    const V = { solid: false }, F = c => P('flat', [c]), C = ['#d9483f', '#3f82bd', '#f0b93a', '#58a266', '#e88a45', '#8a68b0', '#ec9fb0'], paint = C.map(F), cream = F('#fbf1de'), ink = F('#3a2f38'), woodC = '#e6bf8a';
+    const floor = P('planks', ['#d2a06a', '#c9955f', '#d9aa75'], { size: 2, knots: 2 }), paper = P('paper', ['#a9cfe0', '#a9cfe0', '#fbf6e6', '#f6dc8c', '#e9a7ab', '#7fb0cc'], { size: 2.4, rule: 0, n: 5, ks: [0, 4, 11, 15, 12, 2], w: .012, seed: 6 }), wood = P('planks', ['#dcb27a', '#d3a86f', '#e4bd88'], { size: 1.2, n: 3, knots: 1 }), dark = P('planks', ['#9a6a42', '#8e603a', '#a5744b'], { size: 1.2, n: 3, knots: 1 }), bricks = [0, 1, 2, 3, 4, 5].map(k => P('block', [woodC, C[k], C[(k + 2) % 6]], { fit: true, k })), solidB = C.map((c, i) => P('speckle', [c, i % 2 ? '#ffffff' : '#fbe6c0', c], { size: 1, n: 60, big: .01 })), quilt = P('tiles', ['#fbf1de', '#e79aa2', '#8fbcd4', '#f2d27e', '#a6cda0'], { size: 1.6, n: 4, deco: 2, even: true }), quilt2 = P('tiles', ['#fbf1de', '#b79ad0', '#f2d27e', '#8fbcd4'], { size: 1.6, n: 4, deco: 2, even: true, seed: 8 }), road = P('road', ['#8cc27a', '#6d7580', '#fbf1de', '#6fb6d2', '#d9695f', '#e6b84a'], { fit: true }), pages = P('stripes', ['#f7eedb', '#e6dabf'], { n: 10, size: .5, h: 1 }), brown = P('fur', ['#b27a4c', '#a26c40', '#c28b5c', '#946038'], { size: 1 }), tan = P('fur', ['#ecd2a6', '#e0c392', '#f5dfba'], { size: 1 }), pink = P('fur', ['#efb4c0', '#e5a2b0', '#f8c8d1'], { size: 1 }), white = P('fur', ['#f7f0e6', '#ebe1d3', '#ffffff'], { size: 1 }), glass = P('glass', ['#a9dcee', '#8fcfe6', '#d2eef7'], { size: 1.8 }), curtain = P('stripes', ['#e8837a', '#f3a79c', '#e8837a', '#dd746b'], { n: 8, size: 1 }), steel = F('#b4bcc2'), marbles = C.slice(0, 6).map(c => P('swirl', [c, '#ffffff', c, '#f8efd8'], { fit: true, n: 8 }));
+    b.room(floor, paper, 4.4, cream, []);
+    b.box(-.4, 0, 1.6, 8.4, .016, 6.4, road, { shadow: false }); // 道路のマット
+
+    // 積み木の壁
+    const cube = (x, y, z, s, k) => b.box(x, y, z, s, s, s, bricks[k % 6]);
+    const row = (x, z, n, s, side, tall, k = 0) => { for (let i = 0; i < n; i++) for (let j = 0; j < tall[i % tall.length]; j++) cube(side ? x + i * s : x, j * s, side ? z : z + i * s, s - .004, i * 2 + j * 3 + k); };
+    row(-3.6, -10.5, 5, .95, false, [2, 2, 1, 2, 2]); row(-13.5, 5.4, 5, .9, true, [2, 2, 2, 1, 2], 2); row(4.9, 6.5, 5, .9, true, [2, 1, 2, 2, 2], 4); row(2, 10.5, 3, .95, true, [1, 2, 1], 1); cube(-7.4, 0, -10.4, .9, 3); cube(-6.4, 0, -10.45, .8, 1); cube(-7, .9, -10.42, .75, 4);
+    row(-1.6, 6.7, 4, .85, true, [1, 2, 2, 1], 3);
+    { const x = -4.4, z = 6.9; for (const s of [-1, 1]) b.box(x + s * .95, 0, z, .7, 1.1, .7, solidB[s > 0 ? 0 : 1]); b.box(x, 1.1, z, 2.6, .45, .7, solidB[2]); b.cyl(x, 1.55, z, .35, .7, solidB[3], { top: .02 }); } // 積み木の門
+    // 大きな絵本を並べた壁
+    const shelfRow = (x, z, n, side, k = 0) => { for (let i = 0; i < n; i++) { const w = .42 + (i % 3) * .06, h = 1.5 + ((i * 2 + k) % 4) * .13, d = 1.15, u = i * .5, X = side ? x + u : x, Z = side ? z : z + u, B = (dx, y, dz, ww, hh, dd, m, o) => side ? b.box(X + dx, y, Z + dz, ww, hh, dd, m, o) : b.box(X + dz, y, Z + dx, dd, hh, ww, m, o), m = solidB[(i + k) % 7]; for (const s of [-1, 1]) B(s * .22, 0, 0, .04, h, d, m, {}); B(0, 0, -d / 2 + .02, .4, h, .04, m, {}); B(0, .03, .02, .4, h - .06, d - .08, pages, {}); for (const [y, c] of [[.18, cream], [h - .4, paint[(i + k + 3) % 7]], [h - .25, cream]]) B(0, y, -d / 2 - .004, .3, .07, .014, c, V); } };
+    shelfRow(-13.6, -2.2, 11, true); shelfRow(8.1, 2.9, 9, true, 3); shelfRow(3.9, -4.1, 4, false, 2); b.box(-3.2, 0, -3.3, 1.7, .28, 1.2, solidB[1]); b.box(-3.2, .02, -3.24, 1.62, .24, 1.2, pages); b.box(-3.1, .28, -3.35, 1.5, .24, 1.1, solidB[4]); b.box(-3.1, .3, -3.29, 1.42, .2, 1.1, pages);
+    // おもちゃ箱(北東)。口が2つある、大きな木の箱
+    { const H = 2, w = (x, z, W, D, e = 0) => { b.box(x, 0, z, W, H, D, wood); b.box(x, H, z, W + .06, .08 + e, D + .06 + e, dark); }; w(6.65, -4.6, 2.3, .3, .006); w(12.2, -4.6, 3.6, .3); w(5.65, -10, .3, 2); w(5.65, -5.55, .3, 1.6); for (const [x, k] of [[6.4, 0], [11.4, 2], [12.8, 3]]) { b.cyl(x, .85 - .02, -4.43, .32, .04, paint[k], { rx: Math.PI / 2, ...V }); b.cyl(x, .85 - .025, -4.42, .16, .05, cream, { rx: Math.PI / 2, ...V }); }
+      [[13, -10, .9, 0], [11.6, -10.2, .65, 1], [13.2, -8.5, .5, 2], [12.6, -5.6, .55, 5]].forEach(([x, z, r, k]) => b.ball(x, -.02, z, r, marbles[k])); cube(9.6, 0, -10.4, .95, 0); cube(8.65, 0, -10.4, .95, 4); cube(9.2, .95, -10.35, .85, 5); b.box(6.7, 0, -10.2, 1, .7, 1.2, quilt2); b.ring(10.3, 0, -7.6, .6, .16, solidB[2]); b.ring(10.3, .3, -7.6, .48, .14, solidB[0]); cube(6.4, 0, -5.4, .8, 2); }
+    // ぬいぐるみ: くまとうさぎ
+    const plush = (x, z, f, m, p, ear) => { b.ball(x, .02, z, .82, m); b.ball(x, .28, z + f * .34, .56, p); b.ball(x, 1.36, z, .62, m); b.ball(x, 1.5, z + f * .5, .24, p); b.box(x, 1.78, z + f * .73, .14, .09, .05, ink); for (const s of [-1, 1]) { b.ball(x + s * .56, .0, z + f * .66, .34, m); b.cyl(x + s * .56, .34 - .03, z + f * .985, .2, .04, p, { rx: Math.PI / 2, ...V }); b.ball(x + s * .78, .62, z + f * .24, .28, m); b.ball(x + s * .24, 1.98, z + f * .5, .05, ink, V); if (ear) { b.cyl(x + s * .26, 2.4, z, .15, .8, m, { top: .1, plain: true }); b.ball(x + s * .26, 3.1, z, .1, m); } else { b.ball(x + s * .46, 2.24, z, .23, m); } } b.box(x, 1.24, z + f * .5, .5, .14, .1, paint[ear ? 1 : 0]); };
+    plush(-11.6, -9.4, 1, brown, tan, false); plush(12.2, 9.4, -1, white, pink, true);
+    // クレヨン: 箱に立つもの、床に転がるもの
+    const crayon = (x, z, L, r, k) => { b.cyl(x, r - L / 2, z, r, L, solidB[k], { rz: Math.PI / 2 }); b.cyl(x, r - L * .36, z, r + .006, L * .72, cream, { rz: Math.PI / 2, plain: true, ...V }); for (const s of [-1, 1]) b.cyl(x + s * L * .3, r - .03, z, r + .012, .06, ink, { rz: Math.PI / 2, plain: true, ...V }); b.cyl(x + L / 2 + .18, r - .18, z, r * .72, .36, solidB[k], { top: r * .2, rz: -Math.PI / 2, plain: true }); };
+    crayon(-9.6, 1.6, 2.6, .27, 0); crayon(-9.9, 2.16, 2.6, .27, 1); crayon(8.2, -2.4, 2.8, .28, 3); crayon(1.2, -6.6, 2.4, .25, 5); crayon(-9.4, 9.9, 2.4, .26, 4);
+    b.box(-12.9, 0, 1.9, 1.5, .8, 1.9, solidB[2]); b.box(-12.13, .2, 1.9, .012, .4, 1.3, cream, V); [0, 1, 2, 3, 4, 5].forEach(i => { const x = -13.25 + (i % 2) * .7, z = 1.3 + Math.floor(i / 2) * .6; b.cyl(x, .8, z, .23, .55 + (i % 3) * .12, solidB[[0, 1, 3, 4, 5, 6][i]]); b.cyl(x, 1.35 + (i % 3) * .12, z, .17, .26, solidB[[0, 1, 3, 4, 5, 6][i]], { top: .05, plain: true }); });
+    // 線路と汽車
+    for (const R of [2.05, 2.45]) b.ring(-.4, .012, 1.6, R, .022, dark, null); for (let i = 0; i < 30; i++) { const a = i / 30 * 6.283; b.cyl(-.4 + Math.cos(a) * 2.25, .014, 1.6 + Math.sin(a) * 2.25, .1, .02, wood, { plain: true, shadow: false }); }
+    const wheels = (x, z, w) => { for (const u of [-1, 1]) for (const s of [-1, 1]) b.cyl(x + u * w, .17 - .05, z + s * .33, .16, .1, ink, { rx: Math.PI / 2, ...V }); };
+    b.box(-.9, .12, -.65, 1.1, .16, .6, solidB[1]); b.cyl(-1.1, .55 - .4, -.65, .26, .8, solidB[0], { rz: Math.PI / 2 }); b.box(-.5, .28, -.65, .42, .72, .58, solidB[1]); b.box(-.5, 1, -.65, .54, .07, .7, solidB[2]); b.cyl(-1.35, .78, -.65, .08, .3, solidB[2], { top: .13 }); wheels(-.9, -.65, .34); b.box(.45, .12, -.6, 1, .5, .6, solidB[3]); cube(.3, .62, -.6, .34, 2); cube(.68, .62, -.6, .32, 5); wheels(.45, -.6, .32);
+    // 人形の家(北)。1階と2階に入れる
+    { const x = 1.2, z = -10.3, w = 3.6, d = 1.3, m = P('planks', ['#f0b8bc', '#eaa9ae', '#f5c6c8'], { size: 1.2, n: 6 }); for (const u of [-1, -.05, 1]) b.box(x + u * (w / 2 - .05), 0, z, .1, 2, d, m); b.box(x, 0, z - d / 2 + .04, w - .2, 2, .08, paper); for (const y of [.02, .96, 1.96]) b.box(x, y, z, w - (y > 1.9 ? -.2 : .2), .08, d - (y > 1.9 ? -.02 : .03), y > 1.9 ? solidB[1] : wood); for (let i = 0; i < 5; i++) b.box(x, 2.04 + i * .14, z, w + .1 - i * .7, .14, d, solidB[1]); b.table(x - .95, z - .1, .7, .5, .34, wood, cream, .1); b.box(x + 1.05, .1, z - .3, .9, .28, .5, quilt); b.box(x + .9, 1.04, z - .35, 1.1, .3, .44, quilt2); b.box(x - 1.2, 1.04, z - .4, .5, .62, .34, dark); }
+    // 輪っかのタワー、たいこ、てっきん、ドミノ、こま
+    { let y = 0; [0, 4, 2, 3, 1, 5].forEach((k, i) => { const r = .85 - i * .11; b.cyl(-6.3, y, 3.4, r, .24, solidB[k], { plain: false }); y += .24; }); b.ball(-6.3, y - .02, 3.4, .22, solidB[0]); }
+    b.cyl(-6.6, 0, 9.6, .8, .75, P('candy', [C[0], '#fbf1de'], { size: 1.25, n: 4 }), { plain: true }); for (const y of [0, .67]) b.cyl(-6.6, y, 9.6, .84, .1, solidB[2], { plain: true }); b.cyl(-6.6, .77, 9.6, .78, .015, cream, { plain: true }); b.cyl(-6.6, .8 + .04 - .55, 9.6, .03, 1.1, wood, { rz: Math.PI / 2, ...V });
+    for (const s of [-1, 1]) b.box(-1.2, 0, 9.5 + s * .3, 3, .16, .12, dark); for (let i = 0; i < 8; i++) { b.box(-2.5 + i * .37, .16, 9.5, .31, .07, 1.5 - i * .1, solidB[i % 7]); }
+    for (let i = 0; i < 8; i++) b.box(1.9 + i * .52, 0, 4.9 - Math.sin(i * .5) * .35, .15, 1.15, .62, i % 2 ? solidB[i % 7] : cream); b.box(6.4, 0, 4.75, 1.15, .15, .62, cream);
+    { const x = 5.6, z = -1.2; b.cyl(x, 0, z, .05, .3, dark, { top: .5, plain: true }); b.cyl(x, .3, z, .62, .2, solidB[0], { plain: true }); b.cyl(x, .5, z, .55, .16, solidB[2], { top: .2, plain: true }); b.cyl(x, .66, z, .07, .5, dark); }
+    // クッション、さいころ、ビー玉
+    b.box(12.9, 0, -2.2, 1.6, .5, 1.6, quilt); b.box(12.95, .5, -2.2, 1.3, .4, 1.4, quilt2); b.box(13.1, 0, 5.6, 1.4, .55, 1.6, quilt2); b.box(9.1, 0, 9.9, 1.3, .5, 1.3, quilt);
+    const die = (x, z, s, m, dot) => { b.box(x, 0, z, s, s, s, m); for (const [u, v] of [[-.25, -.25], [.25, .25], [0, 0], [-.25, .25], [.25, -.25]]) b.cyl(x + u * s, s - .006, z + v * s, s * .09, .012, dot, { plain: true, ...V }); for (const f of ['n', 's', 'e', 'w']) { const Q = b.face(...(f === 'n' || f === 's' ? [x, 0, z + (f === 's' ? s : -s) / 2] : [x + (f === 'e' ? s : -s) / 2, 0, z]), f); for (const u of f === 'n' || f === 'e' ? [[-.22, -.22], [.22, .22], [0, 0]] : [[-.22, 0], [.22, 0]]) Q.put(u[0] * s, s * (.42 + u[1]), .004, s * .17, s * .17, .012, dot); } };
+    die(-8.6, -5.2, .85, cream, paint[0]); die(6.6, 9.9, .7, solidB[1], cream); die(1.9, -4.6, .6, solidB[0], cream);
+    [[-5.4, -5.6, .36, 1], [-4.9, -5.1, .24, 3], [4.4, 1.4, .3, 5], [-13, 8, .45, 0], [-12.2, 8.4, .26, 2], [12.9, .9, .4, 3], [12.3, 1.4, .24, 4], [3.8, -8.4, .34, 2], [-7, -.6, .3, 4], [10.6, 8.2, .3, 1]].forEach(([x, z, r, k]) => b.ball(x, -.012, z, r, marbles[k]));
+    // 窓、カーテン、壁の絵
+    { const Q = b.face(-7, 0, -11, 's'); Q.put(0, 1.7, .02, 3, 1.8, .03, glass, {}); b.frame(-7, 1.6, -10.95, 3.2, 2, .1, .12, 's', cream); Q.put(0, 1.7, .06, .08, 1.8, .06, cream); Q.put(0, 2.6, .06, 3, .08, .06, cream); for (const s of [-1, 1]) Q.put(s * 1.85, 1.2, .1, .7, 2.6, .12, curtain, {}); Q.put(0, 3.76, .1, 4.6, .07, .07, dark); }
+    [['e', -14, -6, 0], ['w', 14, 3, 3], ['n', 11, -8, 4], ['n', 11, 4.4, 1], ['e', -14, 9, 5]].forEach(([dir, at, u, k]) => { const Q = b.face(...(dir === 'n' || dir === 's' ? [u, 0, at] : [at, 0, u]), dir); Q.put(0, 1.5, .02, 1.3, 1.3, .03, bricks[k], {}); });
+    b.scatter({ floor: 125, top: 34, kinds: ['blocks', 'blocks', 'crayon', 'crayon', 'crayon', 'car', 'car', 'tower', 'tower', 'marble', 'top', 'dice', 'duck', 'books'], keep: [[-3.2, 2.4, -1.2, 4.4]] });
+    b.lamp(9.6, 3, -7.6, 0xffe2b8, 7, 9);
+    b.spawn('seek', -.4, 1.6); b.spawn('seek', .8, 2.2); b.spawn('seek', -1.4, 2.4);
+    for (const [x, z] of [[-9.6, -6.6], [-6, -8.4], [2.4, -8.2], [9, -8.6], [10.6, .4], [8.8, 8.2], [-2.6, 8.2], [-10.6, 8]]) b.spawn('hide', x, z);
+  },
+};

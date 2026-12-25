@@ -25,6 +25,7 @@ const PLAN = [
 ];
 export default {
   id: 'dungeon', name: 'まいごのダンジョン', seed: 131,
+  thumb: '55% 80%',
   size: [28, 21], sky: '#2b2540', fog: [26, 60],
   song: { scale: [146.8, 174.6, 196, 220, 233.1, 293.7, 349.2, 392], beat: .36, type: 'triangle' },
   light: { sky: 0xe2dcff, ground: 0x8d7a86, hemi: 2.3, sun: 0xffd9a8, power: 1.1, dir: [-.35, 1, .3] },

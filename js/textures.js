@@ -149,6 +149,24 @@ const PAINT = {
     g.strokeStyle = c[5]; g.lineWidth = S * .02; g.lineCap = 'round';
     for (let i = 0; i < 3; i++) { g.beginPath(); for (let t = 0; t <= 1; t += .05) g.lineTo(S * (.16 + i * .07 + Math.sin(t * 6) * .015), S * (.45 - t * .25)); g.stroke(); }
   },
+  // ななめのしま(キャンディ)。上下左右につながる
+  candy(g, S, c, o) { const n = o.n || c.length * 2, w = S / n; for (let i = -n; i < n; i++) { g.fillStyle = c[(i + n * 2) % c.length]; g.beginPath(); g.moveTo(i * w, S); g.lineTo((i + 1) * w + .5, S); g.lineTo((i + 1) * w + S + .5, 0); g.lineTo(i * w + S, 0); g.fill(); } },
+  // うずまきのあめ。面いっぱいに1つ
+  swirl(g, S, c, o) { const n = o.n || 8, R = S * .75; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); for (let i = 0; i < n; i++) { g.fillStyle = c[i % c.length]; g.beginPath(); for (let k = 0; k <= 20; k++) { const r = R * k / 20, a = i / n * 6.283 + r / S * 5; g.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); } for (let k = 20; k >= 0; k--) { const r = R * k / 20, a = (i + 1.03) / n * 6.283 + r / S * 5; g.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); } g.fill(); } },
+  // クリームの上のカラースプレー
+  sprinkle(g, S, c, o) { const r = rng(o.seed || 14), q = S * (o.len || .035); g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.lineCap = 'round'; g.lineWidth = q * .42; for (let i = 0; i < (o.n || 90); i++) { const x = r() * S, y = r() * S, a = r() * 3.14, u = Math.cos(a) * q / 2, v = Math.sin(a) * q / 2; g.strokeStyle = c[1 + i % (c.length - 1)]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (x + dx > -q && x + dx < S + q && y + dy > -q && y + dy < S + q) line(g, [[x + dx - u, y + dy - v], [x + dx + u, y + dy + v]]); } },
+  // ケーキの断面。上から、たれるクリーム、スポンジ、くだもののはさまったクリーム。c = [スポンジ, クリーム, 気泡, くだもの, くだものの中]。上下は面の高さにちょうど1枚
+  cake(g, S, c, o) {
+    const r = rng(o.seed || 6), n = o.n || 2; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); specks(g, S, r, 130, [c[2], c[2], c[1]], .003, .012);
+    for (let j = 1; j <= n; j++) { const y = S * (.12 + j * .88 / (n + 1)), h = S * .1; g.fillStyle = c[1]; g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(x, y - h / 2 + Math.sin(x / S * 6.283 * 3 + j) * S * .008); for (let x = S; x >= 0; x -= 4) g.lineTo(x, y + h / 2 + Math.sin(x / S * 6.283 * 4 + j * 2) * S * .008); g.fill(); for (let i = 0; i < 6; i++) { const x = (i + .5 + (r() - .5) * .3) * S / 6; g.fillStyle = c[3]; g.beginPath(); g.ellipse(x, y, S * .05, S * .036, 0, 0, 7); g.fill(); g.fillStyle = c[4]; g.beginPath(); g.ellipse(x, y, S * .027, S * .018, 0, 0, 7); g.fill(); } }
+    g.fillStyle = c[1]; g.beginPath(); g.moveTo(0, 0); for (let x = 0; x <= S; x += 3) g.lineTo(x, S * (.12 + .05 * Math.sin(x / S * 6.283 * 7) + .03 * Math.sin(x / S * 6.283 * 3 + 1))); g.lineTo(S, 0); g.fill();
+  },
+  // 毛なみ(ぬいぐるみ)
+  fur(g, S, c, o) { const r = rng(o.seed || 19), q = S * .035; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.lineCap = 'round'; g.lineWidth = S * .008; for (let i = 0; i < 700; i++) { const x = r() * S, y = r() * S, a = 1.2 + r() * .8; g.strokeStyle = c[1 + i % (c.length - 1)]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0]) line(g, [[x + dx, y + dy], [x + dx + Math.cos(a) * q, y + dy + Math.sin(a) * q]]); } },
+  // 積み木の1面。c = [木, ふち, 絵]。o.k = 絵の番号
+  block(g, S, c, o) { const k = o.k || 0, r = rng(3 + k); g.fillStyle = c[1]; g.fillRect(0, 0, S, S); g.fillStyle = c[0]; g.beginPath(); g.roundRect(S * .1, S * .1, S * .8, S * .8, S * .07); g.fill(); for (let i = 0; i < 6; i++) { g.strokeStyle = shade(c[0], .93); g.lineWidth = S * .006; line(g, Array.from({ length: 12 }, (_, j) => [S * (.12 + j * .069), S * (.2 + i * .12 + .012 * Math.sin(j + i))])); } g.fillStyle = c[2]; g.beginPath(); const M = S / 2, R = S * .27; if (k === 0) for (let i = 0; i < 10; i++) { const a = i * .6283 - 1.571, q = i % 2 ? R * .48 : R * 1.12; g.lineTo(M + Math.cos(a) * q, M + Math.sin(a) * q); } else if (k === 1) g.arc(M, M, R, 0, 7); else if (k === 2) { g.moveTo(M, M - R); g.lineTo(M + R, M + R * .8); g.lineTo(M - R, M + R * .8); } else if (k === 3) { g.arc(M, M, R, .6, 5.7); g.arc(M + R * .5, M, R * .74, 5.2, 1.1, true); } else if (k === 4) for (let i = 0; i < 5; i++) { const a = i * 1.257, X = M + Math.cos(a) * R * .6, Y = M + Math.sin(a) * R * .6; g.moveTo(X, Y); g.arc(X, Y, R * .42, 0, 7); } else { g.rect(M - R * .3, M - R, R * .6, R * 2); g.rect(M - R, M - R * .3, R * 2, R * .6); } g.fill(); if (k === 4) { g.fillStyle = c[1]; g.beginPath(); g.arc(M, M, R * .3, 0, 7); g.fill(); } specks(g, S, r, 20, [shade(c[0], .9)], .003, .007); },
+  // 道路の絵のプレイマット
+  road(g, S, c) { const r = rng(21); g.fillStyle = c[0]; g.fillRect(0, 0, S, S); specks(g, S, r, 70, [shade(c[0], .9), shade(c[0], 1.08)], .006, .02); const w = S * .1; for (const p of [.2, .7]) { g.fillStyle = c[1]; g.fillRect(p * S - w / 2, 0, w, S); g.fillRect(0, p * S - w / 2, S, w); } g.fillStyle = c[2]; for (const p of [.2, .7]) for (let i = 0; i < 20; i++) { const t = (i + .25) / 20; if ([.2, .7].some(q => Math.abs(t + .012 - q) < .07)) continue; g.fillRect(p * S - S * .005, t * S, S * .01, S * .025); g.fillRect(t * S, p * S - S * .005, S * .025, S * .01); } [[.45, .45, 0], [.33, .52, 1], [.55, .33, 2], [.88, .4, 1], [.42, .9, 2], [.9, .9, 0], [.06, .45, 2], [.55, .58, 1], [.32, .3, 0]].forEach(([x, y, k]) => { g.fillStyle = c[3 + k]; if (k) { g.fillRect(x * S - S * .045, y * S - S * .04, S * .09, S * .08); g.fillStyle = c[2]; g.fillRect(x * S - S * .02, y * S - S * .02, S * .04, S * .04); } else { g.beginPath(); g.ellipse(x * S, y * S, S * .075, S * .05, .4, 0, 7); g.fill(); } }); },
   // ノートの紙。c = [紙, けい線, 落書きの線, 差し色...]。o.grid = 方眼、o.rule = けい線の数(0でなし)
   paper(g, S, c, o) {
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const n = o.rule ?? 8; g.strokeStyle = c[1]; for (let i = 0; i < n; i++) { g.lineWidth = S * (o.grid && i % 4 === 0 ? .005 : .0028); const y = (i + .5) * S / n; line(g, [[0, y], [S, y]]); if (o.grid) line(g, [[y, 0], [y, S]]); }
@@ -218,12 +236,12 @@ const cache = new Map();
 /** 素材を作る。size = 模様1枚が覆う長さ(m)。fit:true なら面いっぱいに1枚貼る。 */
 export function pattern(kind, colors, o = {}) {
   const key = JSON.stringify([kind, colors, o]); if (cache.has(key)) return cache.get(key);
-  const D = kind === 'flat' ? 4 : ['mural', 'paper', 'hatch', 'sketch', 'tone'].includes(kind) || o.deco || o.paper ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const D = kind === 'flat' ? 4 : ['mural', 'paper', 'hatch', 'sketch', 'tone', 'sprinkle', 'cake', 'fur', 'swirl', 'road'].includes(kind) || o.deco || o.paper ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.scale(S / D, S / D); PAINT[kind](g, D, colors, o);
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {
-    kind, dark: !!o.dark, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
+    kind, dark: !!o.dark, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books' || kind === 'cake', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
      unit: kind === 'crate' ? o.size || 1 : kind === 'tiles' ? (o.size || 1) / (o.n || 4) * (o.checker ? 2 : 1) : 0,
     // タイルや木箱の板が面の端で細切れにならないよう、模様のくり返しをちょうどの数に合わせる
     fitted(v) { return this.unit ? Math.max(1, Math.round(v / this.unit)) * this.unit : v; }, three: receive(new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 })),

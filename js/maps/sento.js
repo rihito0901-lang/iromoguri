@@ -3,6 +3,7 @@ import { pattern as P } from '../textures.js';
 export default {
   id: 'sento', name: 'ゆうやけ銭湯', note: 'タイルと桶と湯けむり。しま模様の脱衣所も狙い目',
   swatch: ['#ff9d6c', '#7fd0cf', '#fff3dc', '#e2564a'], seed: 21,
+  thumb: '19% 69%',
   size: [26, 20], sky: '#ffb488', fog: [30, 70],
   light: { sky: 0xfff0e0, ground: 0xc59a86, hemi: 2.1, sun: 0xffd0a0, power: 1.9, dir: [-.5, 1, .35] },
   build(b) {

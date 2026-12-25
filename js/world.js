@@ -71,7 +71,7 @@ export class World {
       },
       cyl: (x, y, z, r, h, pat, o = {}) => {
         const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || 20), uv = g.attributes.uv;
-        if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
+        if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * (pat.row ? 1 : h / pat.size));
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) for (let i = 0; i < 10; i++) { const u = (i - 4.5) / 5 * r, c = Math.sqrt(r * r - (Math.max(0, Math.abs(u) - r / 10)) ** 2); solid(x, y + h / 2 - c, z + u, h, c * 2, r / 5); } // 横だおしの円柱は、丸みに沿って10枚に分ける
           else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); if (o.open) this.colliders.at(-1).open = true; }
         return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain, r > .02 && (!!o.rz || y > .02)), pat, x, y + h / 2, z, o);

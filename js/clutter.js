@@ -33,6 +33,22 @@ const ITEMS = {
   potion: { r: .045, h: .14, make(t, c) { t.ball(0, -.004, 0, .038, c('green', 'purple', 'red', 'teal')); t.cyl(0, .062, 0, .013, .04, 'cream'); t.cyl(0, .1, 0, .017, .014, 'wood'); } },
   candle: { k: 3.2, r: .045, h: .13, make(t) { t.cyl(0, 0, 0, .036, .01, 'grey', .04); t.cyl(0, .01, 0, .017, .08, 'cream'); t.cyl(0, .088, 0, .008, .026, 'orange', .001); } },
   bones: { k: 2.3, r: .1, h: .06, make(t) { t.rod(0, 0, 0, .011, .14, 'cream'); for (const s of [-1, 1]) for (const v of [-1, 1]) t.ball(s * .07, 0, v * .011, .013, 'cream'); t.rod(.01, .022, .03, .009, .11, 'sand'); } },
+  // お菓子
+  cupcake: { k: 2, r: .05, h: .12, make(t, c) { t.cyl(0, 0, 0, .032, .045, c('red', 'blue', 'bark', 'teal'), .046); t.ball(0, .022, 0, .045, c('cream', 'pink', 'bark')); t.cyl(0, .075, 0, .03, .03, 'cream', .006); t.ball(0, .096, 0, .012, 'red'); } },
+  donut: { k: 2.2, r: .06, h: .05, make(t, c) { t.cyl(0, 0, 0, .05, .02, 'wood', .058); t.cyl(0, .02, 0, .056, .02, c('pink', 'bark', 'cream', 'teal'), .04); t.cyl(0, .036, 0, .017, .006, 'brick'); } },
+  candy: { k: 2.4, r: .075, h: .07, make(t, c) { const k = c('red', 'blue', 'green', 'orange', 'purple'); t.ball(0, -.004, 0, .034, k); t.box(0, .014, 0, .13, .034, .008, k); t.box(.052, .008, 0, .022, .046, .03, 'cream'); t.box(-.052, .008, 0, .022, .046, .03, 'cream'); } },
+  icecream: { k: 2.1, r: .045, h: .175, make(t, c) { t.cyl(0, 0, 0, .024, .02, 'wood'); t.cyl(0, .02, 0, .014, .07, 'wood', .034); t.ball(0, .075, 0, .038, c('pink', 'cream', 'bark')); t.ball(0, .12, 0, .029, c('teal', 'yellow', 'pink')); } },
+  macaron: { k: 2.1, r: .05, h: .1, make(t, c) { for (let i = 0; i < 2; i++) { const k = c('pink', 'teal', 'yellow', 'purple', 'green'), y = i * .048; t.cyl(0, y, 0, .04, .02, k, .045); t.cyl(0, y + .018, 0, .038, .01, 'cream'); t.cyl(0, y + .027, 0, .045, .02, k, .032); } } },
+  lolly: { k: 2.35, r: .04, h: .155, make(t, c) { t.cyl(0, 0, 0, .022, .008, 'cream'); t.cyl(0, 0, 0, .006, .11, 'cream'); t.ball(0, .09, 0, .033, c('red', 'blue', 'green', 'orange', 'purple')); } },
+  cookie: { k: 2.1, r: .055, h: .08, make(t, c) { for (let i = 0; i < 4; i++) t.cyl(i % 2 * .006, i * .019, 0, .048, .017, c('wood', 'sand', 'bark', 'brick'), .045); } },
+  berry: { k: 2.3, r: .045, h: .1, make(t) { t.cyl(0, 0, 0, .03, .02, 'red', .04); t.cyl(0, .02, 0, .04, .055, 'red', .012); t.ball(0, .062, 0, .013, 'red'); t.cyl(.03, .01, 0, .012, .02, 'leaf', .002); } },
+  // おもちゃ
+  crayon: { k: 2.3, r: .035, h: .16, make(t, c) { const k = c('red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink'); t.cyl(0, 0, 0, .026, .12, k); t.cyl(0, .02, 0, .0275, .08, 'cream'); t.cyl(0, .12, 0, .02, .035, k, .008); } },
+  car: { k: 2.3, r: .085, h: .08, make(t, c) { const k = c('red', 'blue', 'yellow', 'green'); t.box(0, .014, 0, .15, .03, .07, k); t.box(-.01, .044, 0, .08, .028, .06, 'cream'); for (const s of [-1, 1]) for (const u of [-1, 1]) t.box(u * .045, 0, s * .034, .032, .03, .012, 'ink'); } },
+  tower: { k: 2.4, r: .05, h: .155, make(t, c) { const K = ['red', 'orange', 'yellow', 'green', 'blue']; K.forEach((k, i) => t.cyl(0, i * .025, 0, .045 - i * .006, .024, k)); t.ball(0, .12, 0, .017, 'purple'); } },
+  marble: { k: 2.2, r: .045, h: .085, make(t, c) { t.ball(0, -.004, 0, .042, c('red', 'blue', 'green', 'purple', 'teal', 'orange')); } },
+  top: { k: 2.2, r: .055, h: .1, make(t, c) { t.cyl(0, 0, 0, .006, .03, 'bark', .05); t.cyl(0, .03, 0, .05, .016, c('red', 'blue', 'green')); t.cyl(0, .046, 0, .042, .012, 'yellow', .02); t.cyl(0, .056, 0, .008, .04, 'cream'); } },
+  dice: { k: 2.2, r: .06, h: .085, make(t, c) { t.box(0, 0, 0, .08, .08, .08, c('cream', 'red', 'blue')); for (const [u, v] of [[-.02, -.02], [.02, .02], [0, 0]]) { t.box(u, .079, v, .014, .003, .014, 'ink'); t.box(u, .035 + v, .0405, .014, .014, .003, 'ink'); } } },
   twig: { k: 1.6, r: .13, h: .05, make(t) { t.rod(0, 0, 0, .016, .24, 'bark'); t.cyl(.04, .02, 0, .009, .05, 'bark', .005); t.cyl(-.05, .02, .004, .008, .035, 'bark', .004); } },
 };
 

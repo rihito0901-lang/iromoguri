@@ -3,6 +3,7 @@ import { pattern as P } from '../textures.js';
 export default {
   id: 'mori', name: 'きのこの森', note: 'でこぼこの木、岩、落ち葉。まっすぐな線が少ない場所',
   swatch: ['#4d7d46', '#8a5f3e', '#d8574a', '#8fd0d6'], seed: 63,
+  thumb: '55% 45%',
   size: [28, 24], sky: '#a9d9d2', fog: [22, 60],
   song: { scale: [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3], beat: .38, type: 'sine' },
   light: { sky: 0xf0fff2, ground: 0x7d8a5c, hemi: 2, sun: 0xfff0c0, power: 2.1, dir: [-.4, 1, -.5] },

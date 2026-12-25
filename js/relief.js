@@ -41,7 +41,7 @@ export function reliefBox(w, h, d, pat, only) {
 }
 /** 円柱。上下のふち、板を並べたような縦みぞをつける */
 export function reliefCyl(top, r, h, seg, pat, plain, under) {
-  const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', n = groove ? Math.max(12, Math.round(2 * Math.PI * r / .11)) : seg, k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), vy = pat.fit ? h : pat.size, lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06), inner = Math.max(top * .8, top - .025);
+  const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', n = groove ? Math.max(12, Math.round(2 * Math.PI * r / .11)) : seg, k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), vy = pat.fit || pat.row ? h : pat.size, lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06), inner = Math.max(top * .8, top - .025);
   const lv = h < 1.6 && !plain ? [[0, 0], [lip, 0], [lip * 1.3, dent], [h - lip * 1.3, dent], [h - lip, 0], [h, 0]] : [[0, 0], [h, 0]], at = (a, y, s) => { const R = r + (top - r) * y / h - s; return [Math.sin(a) * R, y - h / 2, Math.cos(a) * R]; };
   for (let i = 0; i < n; i++) {
     const a = i / n, b = (i + 1) / n, g = groove ? .1 / n : 0, cols = groove ? [[a, a + g, .012, 0], [a + g, b - g, 0, 0], [b - g, b, 0, .012]] : [[a, b, 0, 0]];

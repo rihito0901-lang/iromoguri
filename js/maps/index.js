@@ -5,7 +5,9 @@ import gakko from './gakko.js';
 import mori from './mori.js';
 import bijutsu from './bijutsu.js';
 import dungeon from './dungeon.js';
+import okashi from './okashi.js';
+import omocha from './omocha.js';
 import rakugaki from './rakugaki.js';
 
-export const MAPS = [sento, ichiba, gakko, mori, bijutsu, dungeon, rakugaki];
+export const MAPS = [sento, ichiba, gakko, mori, bijutsu, dungeon, okashi, omocha, rakugaki];
 export const mapById = id => MAPS.find(m => m.id === id) || MAPS[0];

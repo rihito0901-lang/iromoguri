@@ -6,6 +6,7 @@ import { MAPS } from './maps/index.js';
 
 export const MAX = 10, RANGE = 14, EYE = .95, PRONE = .13; // さがす人の目の高さ(立つ、うつ伏せ)
 export const DEFAULTS = { map: MAPS[0].id, mode: 'normal', prep: 90, hunt: 180, seekers: 0, bots: 0, level: 'normal', role: 'auto' };
+const SECRET = .12; // 「ランダム」で秘密のマップに当たる割合
 // CPUのさがす人の鋭さ
 const LEVEL = { easy: .45, normal: 1, hard: 2.4 };
 const NAMES = ['あんこ', 'きなこ', 'ごま', 'ゆず', 'わらび', 'よもぎ', 'さくら', 'くるみ', 'みたらし', 'ずんだ', 'こはく', 'あずき', 'しらたま', 'かりん', 'すだち', 'びわ'];
@@ -56,7 +57,7 @@ export class Host {
     const ps = this.list, k = Math.max(1, Math.min(ps.length - 1, S.seekers || Math.round(ps.length / 4))), order = ps.map(p => ({ p, w: p.seeks + Math.random() * .9 + (this.practice && !p.bot ? (S.role === 'seek' ? -99 : S.role === 'hide' ? 99 : 0) : 0) })).sort((a, b) => a.w - b.w);
     order.forEach(({ p }, i) => { p.role = i < k ? 'seek' : 'hide'; if (i < k) p.seeks++; });
     this.phase = 'prep'; this.round++; this.end = Date.now() + S.prep * 1000; this.warned = false;
-    const others = MAPS.filter(m => m.id !== this.pending), map = MAPS.find(m => m.id === S.map) || others[Math.floor(Math.random() * others.length)]; // ランダムは、前と同じマップを続けて選ばない
+    const fresh = MAPS.filter(m => m.id !== this.pending), rare = fresh.filter(m => m.secret), others = rare.length && (Math.random() < SECRET || this.io.lucky) ? rare : fresh.filter(m => !m.secret), map = MAPS.find(m => m.id === S.map) || others[Math.floor(Math.random() * others.length)]; // ランダムは、前と同じマップを続けて選ばない
     for (const p of ps) { p.ops = []; p.first = p.role; p.out = 0; p.bonus = 0; p.got = 0; p.brain = null; p.fin = null; p.s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0 }; }
     this.pending = map.id; this.luck = Math.floor(Math.random() * 1e6); this.all(this.startMsg()); // 画面側がこの時点で世界を作る
     const w = this.io.world(); let a = 0, b = 0; for (const p of ps) { const L = p.role === 'seek' ? w.spawn.seek : w.spawn.hide, i = p.role === 'seek' ? a++ : b++, q = L[i % L.length], o = Math.floor(i / L.length) * .8; Object.assign(p.s, { x: q[0] + o, y: q[1], z: q[2], yaw: Math.atan2(-q[0], -q[2]) }); }

@@ -39,21 +39,21 @@ const ITEMS = {
 for (const q of Object.values(ITEMS)) { q.k ??= 2; q.r *= q.k; q.h *= q.k; }
 
 export function clutter(b, world) {
-  const pat = pattern('palette', Object.values(PALETTE)), tint = n => ({ tint: (NAMES.indexOf(n) + .5) / N, seg: 10, plain: true, shadow: false }), pickOne = L => L[Math.floor(b.rand() * L.length)];
+  const pat = pattern('palette', Object.values(PALETTE)), skin = world.def.skin, /* skin = 小物の色を模様に置きかえる表 */ m = n => skin?.[n] || pat, tint = n => ({ ...(skin?.[n] ? {} : { tint: (NAMES.indexOf(n) + .5) / N }), seg: 10, plain: true, shadow: false }), pickOne = L => L[Math.floor(b.rand() * L.length)];
   const color = () => { const done = new Map(); return (...L) => { const k = L.join(); if (L.length === 2 && L[0] === 'leaf') return pickOne(L); if (!done.has(k)) done.set(k, []); const used = done.get(k); let n; do n = pickOne(L); while (used.includes(n) && used.length < new Set(L).size); used.push(n); return n; }; };
   const overlaps = (x, y, z, r, h) => world.colliders.some(c => c.x0 < x + r && c.x1 > x - r && c.z0 < z + r && c.z1 > z - r && c.y1 > y + .012 && c.y0 < y + h) || world.lockers.some(([X, Y, Z, w, H, d, dir]) => { const [a, e] = dir === 'n' || dir === 's' ? [w, d] : [d, w]; return Math.abs(X - x) < a / 2 + r + .3 && Math.abs(Z - z) < e / 2 + r + .3 && Y < y + h && Y + H > y + .01; });
   /** 小物を1つ置く。turn = 90度きざみの向き。底を少しうめて、床の凹凸の上でも浮いて見えないようにする */
   const item = (kind, x, y, z, turn = 0) => {
     const BIG = ITEMS[kind].k, c = [1, 0, -1, 0][turn % 4], s = [0, 1, 0, -1][turn % 4], at = (u, v) => [x + (u * c + v * s) * BIG, z + (v * c - u * s) * BIG], base = (yy, h) => yy < .001 ? [y - .02, h * BIG + .02] : [y + yy * BIG, h * BIG];
     const t = {
-      box(u, yy, v, w, h, d, n) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.box(X, Y, Z, (c ? w : d) * BIG, H, (c ? d : w) * BIG, pat, { ...tint(n), solid: false }); },
-      cyl(u, yy, v, r, h, n, top) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.cyl(X, Y, Z, r * BIG, H, pat, { ...tint(n), top: (top ?? r) * BIG, solid: false }); },
-      ball(u, yy, v, r, n) { const [X, Z] = at(u, v); b.ball(X, y + yy * BIG, Z, r * BIG, pat, { ...tint(n), solid: false }); },
-      rod(u, yy, v, r, l, n) { const [X, Z] = at(u, v); b.cyl(X, y + (yy + r - l / 2) * BIG, Z, r * BIG, l * BIG, pat, { ...tint(n), solid: false, ...(c ? { rz: Math.PI / 2 } : { rx: Math.PI / 2 }) }); },
+      box(u, yy, v, w, h, d, n) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.box(X, Y, Z, (c ? w : d) * BIG, H, (c ? d : w) * BIG, m(n), { ...tint(n), solid: false }); },
+      cyl(u, yy, v, r, h, n, top) { const [X, Z] = at(u, v), [Y, H] = base(yy, h); b.cyl(X, Y, Z, r * BIG, H, m(n), { ...tint(n), top: (top ?? r) * BIG, solid: false }); },
+      ball(u, yy, v, r, n) { const [X, Z] = at(u, v); b.ball(X, y + yy * BIG, Z, r * BIG, m(n), { ...tint(n), solid: false }); },
+      rod(u, yy, v, r, l, n) { const [X, Z] = at(u, v); b.cyl(X, y + (yy + r - l / 2) * BIG, Z, r * BIG, l * BIG, m(n), { ...tint(n), solid: false, ...(c ? { rz: Math.PI / 2 } : { rx: Math.PI / 2 }) }); },
     };
     const before = world.pick.length, hits = world.colliders.length; ITEMS[kind].make(t, color());
     // 当たりは、部品をぜんぶ囲む箱を1つだけ
-    const B = [9e9, -9e9, y, y, 9e9, -9e9]; for (const m of world.pick.slice(before)) { m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox.clone().applyMatrix4(m.matrix); B[0] = Math.min(B[0], q.min.x); B[1] = Math.max(B[1], q.max.x); B[3] = Math.max(B[3], q.max.y); B[4] = Math.min(B[4], q.min.z); B[5] = Math.max(B[5], q.max.z); }
+    const B = [9e9, -9e9, y, y, 9e9, -9e9]; for (const e of world.pick.slice(before)) { e.geometry.computeBoundingBox(); const q = e.geometry.boundingBox.clone().applyMatrix4(e.matrix); B[0] = Math.min(B[0], q.min.x); B[1] = Math.max(B[1], q.max.x); B[3] = Math.max(B[3], q.max.y); B[4] = Math.min(B[4], q.min.z); B[5] = Math.max(B[5], q.max.z); }
     world.colliders.length = hits; b.solid((B[0] + B[1]) / 2, y, (B[4] + B[5]) / 2, B[1] - B[0], B[3] - y, B[5] - B[4]); world.colliders.at(-1).small = true;
   };
   const { W, D } = world, away = (x, z, d) => !Object.values(world.spawn).flat().some(([X, , Z]) => Math.hypot(X - x, Z - z) < d);
@@ -81,7 +81,7 @@ export function clutter(b, world) {
         const c = at + f * .05, [X, Z] = side ? [u, c] : [c, u], rx = side ? w / 2 : .03, rz = side ? .03 : w / 2; if (world.colliders.some(q => q.x0 < X + rx && q.x1 > X - rx && q.z0 < Z + rz && q.z1 > Z - rz && q.y0 < y + h && q.y1 > y)) continue;
         const back = v => { const B = at - f * .02, [x, z] = side ? [v, B] : [B, v]; return [y, y + h].every(Y => world.colliders.some(q => q.x0 < x && q.x1 > x && q.z0 < z && q.z1 > z && q.y0 <= Y && q.y1 > Y)); }; if (!back(u - w / 2) || !back(u + w / 2)) continue; // うしろに壁がない所(出入口)には貼らない
         if (world.lockers.some(([lx, , lz, lw, , ld, ldir]) => { const [p, r] = ldir === 'n' || ldir === 's' ? [lw, ld] : [ld, lw]; return Math.abs(lx - X) < p / 2 + rx && Math.abs(lz - Z) < r / 2 + rz; })) continue;
-        const put = (du, dy, v, ww, hh, d, m) => b.box(side ? u + du : at + f * v, y + dy, side ? at + f * v : u + du, side ? ww : d, hh, side ? d : ww, pat, { ...tint(m), solid: false });
+        const put = (du, dy, v, ww, hh, d, n) => b.box(side ? u + du : at + f * v, y + dy, side ? at + f * v : u + du, side ? ww : d, hh, side ? d : ww, m(n), { ...tint(n), solid: false });
         put(0, 0, T / 2, w, h, T, k); const ink = pickOne(['ink', 'red', 'blue', 'green']); if (!wood && b.rand() < .5) put(0, h * .42, T + .002, w * .62, h * .4, .004, pickOne(['orange', 'teal', 'purple', 'red', 'green'].filter(v => v !== k))); else put(0, h * .7, T + .002, w * .6, h * .1, .004, ink); for (let j = 0; j < 2; j++) put(-w * .06 * j, h * (.24 - j * .14), T + .002, w * (.62 - j * .16), h * .06, .004, ink); done.push([dir, at, u, y, w, h]); i++;
       }
     },

@@ -21,12 +21,26 @@ export class World {
     const b = this.builder(); def.build(b); this.lockers.forEach((l, i) => this.buildLocker(b, ...l, i === luck % this.lockers.length ? luck : -1));
     for (const m of this.pick) { m.updateMatrix(); m.matrixAutoUpdate = false; }
     // 素材と場所(8m四方)ごとに1つにまとめる。画面の外の区画は描かれない
-    const by = new Map(); for (const { look, m, pat, cast } of this.looks) {
+    const by = new Map(); if (def.outline) this.drawEdges(def.outline); for (const { look, m, pat, cast } of this.looks) {
       look.applyMatrix4(m.matrix); const A = look.attributes, P = A.position.array, N = A.normal.array, T = A.uv.array;
       for (let i = 0, t = 0; i < P.length; i += 9, t += 6) { const k = `${pat.three.uuid}${cast}${Math.floor((P[i] + P[i + 3] + P[i + 6]) / 24)},${Math.floor((P[i + 2] + P[i + 5] + P[i + 8]) / 24)}`; let g = by.get(k); if (!g) by.set(k, g = { mat: pat.three, cast, p: [], n: [], t: [] }); for (let a = 0; a < 9; a++) { g.p.push(P[i + a]); g.n.push(N[i + a]); } for (let a = 0; a < 6; a++) g.t.push(T[t + a]); }
     }
     for (const { mat, cast, p, n, t } of by.values()) { const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', t, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; g.computeBoundingBox(); this.group.add(m); this.shown.push(m); } this.looks = null;
     this.group.updateMatrixWorld(true); this.makeNav();
+  }
+  /** 線で描いたような見た目にする: 物の角にそって、細い線の形を足す。暗い模様(dark)の物には白い線 */
+  drawEdges([ink, chalk]) {
+    const add = [], a = new THREE.Vector3(), b = a.clone(), d = a.clone(), u = a.clone(), v = a.clone(), box = new THREE.Box3(), still = { matrix: new THREE.Matrix4() };
+    for (const { edge, m, pat } of this.looks) {
+      if (!edge) continue; const s = box.setFromBufferAttribute(edge.attributes.position).getSize(d), t = Math.max(.0035, Math.min(.011, Math.min(s.x, s.y, s.z) * .05)), E = new THREE.EdgesGeometry(edge, 35).attributes.position, P = [], N = [];
+      for (let i = 0; i < E.count; i += 2) {
+        a.fromBufferAttribute(E, i).applyMatrix4(m.matrix); b.fromBufferAttribute(E, i + 1).applyMatrix4(m.matrix); d.subVectors(b, a); const l = d.length(); if (l < .004) continue; d.divideScalar(l); a.addScaledVector(d, -t); b.addScaledVector(d, t);
+        u.set(Math.abs(d.y) > .9 ? 1 : 0, Math.abs(d.y) > .9 ? 0 : 1, 0).cross(d).normalize(); v.crossVectors(d, u); const c = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([p, q]) => [p * u.x + q * v.x, p * u.y + q * v.y, p * u.z + q * v.z]), at = (o, k) => [o.x + c[k][0] * t, o.y + c[k][1] * t, o.z + c[k][2] * t];
+        for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; for (const p of [at(a, k), at(a, n), at(b, n), at(a, k), at(b, n), at(b, k)]) { P.push(...p); N.push(0, 1, 0); } }
+      }
+      const g = new THREE.BufferGeometry(); for (const [k, L, n] of [['position', P, 3], ['normal', N, 3], ['uv', new Float32Array(P.length / 3 * 2), 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(L, n)); add.push({ look: g, m: still, pat: pat.dark ? chalk : ink, cast: false });
+    }
+    this.looks.push(...add);
   }
   dispose() { this.group.traverse(o => o.geometry?.dispose()); this.sun.shadow.map?.dispose(); }
 
@@ -37,7 +51,7 @@ export class World {
     const put = (geo, look, pat, x, y, z, o = {}) => {
       if (o.tint !== undefined) for (const g of [geo, look]) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, o.tint, .5); } // 色見本の1色だけを使う
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
-      m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } if (o.look !== false) this.looks.push({ look, m, pat, cast: o.shadow !== false }); return m;
+      m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } if (o.look !== false) this.looks.push({ look, m, pat, cast: o.shadow !== false, edge: this.def.outline && !o.faces && pat.kind !== 'water' ? geo : null }); return m;
     };
     const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
     // 丸い物の当たり。rad(y) = その高さでの半径

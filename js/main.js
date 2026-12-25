@@ -46,7 +46,7 @@ function role(r) { if (!G) return; G.role = r; if (painting) paintMode(false); G
 function enter(o) { G = { id: null, ps: [], phase: 'lobby', role: 'wait', end: 0, set: {}, ...o }; B.classList.toggle('guest', !G.host); B.dataset.phase = 'lobby'; G.heard = Date.now(); }
 function leave(msg) { const g = G; G = null; g?.host?.close(); g?.server?.close(); g?.link?.close(); clearBodies(); screen('title'); B.dataset.role = B.dataset.phase = ''; paintMode(false); document.exitPointerLock?.(); titleScene(); status(msg); history.replaceState?.(null, '', location.pathname); }
 function makeHost(o) {
-  const local = { world: () => world, body: id => bodies.get(id), send: (id, m) => id === 'me' ? onMsg(JSON.parse(JSON.stringify(m))) : G?.server?.send(id, m) };
+  const local = { lucky: /[?&]himitsu/.test(location.search), /* 確認用: ?himitsu をつけると「ランダム」が必ず秘密のマップになる */ world: () => world, body: id => bodies.get(id), send: (id, m) => id === 'me' ? onMsg(JSON.parse(JSON.stringify(m))) : G?.server?.send(id, m) };
   const host = new Host(local, o); enter({ host, open: o.open, practice: o.practice, code: o.code }); G.send = m => host.recv('me', JSON.parse(JSON.stringify(m))); return host;
 }
 async function createRoom(code, open) {
@@ -107,7 +107,7 @@ function points(b) {
 }
 function setPhase(m) {
   const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return; $('here').hidden = true;
-  if (m.phase === 'prep') { fude.restart(); if (G.role !== 'seek') banner(G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast(`${world.def.name}。場所を決めて「ぬる」で体に色をつけよう`, 4500); }
+  if (m.phase === 'prep') { fude.restart(); if (world.def.secret && G.role === 'seek') feed(`大当たり! ひみつのマップ「${world.def.name}」`); if (G.role !== 'seek') banner(world.def.secret ? '大当たり! ひみつのマップ' : G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast(`${world.def.name}。場所を決めて「ぬる」で体に色をつけよう`, 4500); }
   if (m.phase === 'hunt') { if (G.role === 'seek') { paintMode(false); view.yaw = self.yaw; takeSkin(); } banner('さがせ!'); sfx('go'); view.pitch = G.role === 'seek' ? 0 : view.pitch; }
   if (m.phase === 'result') { document.exitPointerLock?.(); paintMode(false); showResult(m.res); }
   if (m.phase === 'lobby') { clearBodies(); screen('lobby'); drawLobby(); }
@@ -117,10 +117,11 @@ function drawCount() { const h = G.ps.filter(p => p.role === 'hide').length, s =
 // ---- ロビー ----
 const OPTS = [['mode', 'ルール', [['normal', 'ふつう'], ['spread', 'ふえおに']]], ['prep', '準備時間', [[45, '45秒'], [60, '60秒'], [90, '90秒'], [120, '2分'], [180, '3分']]], ['hunt', 'さがす時間', [[60, '1分'], [90, '90秒'], [120, '2分'], [180, '3分'], [240, '4分'], [300, '5分'], [360, '6分']]], ['seekers', 'さがす人数', [[0, 'おまかせ'], [1, '1人'], [2, '2人'], [3, '3人']]], ['bots', 'CPU', Array.from({ length: 10 }, (_, i) => [i, i ? `${i}体` : 'なし'])], ['level', 'CPUの強さ', [['easy', 'よわい'], ['normal', 'ふつう'], ['hard', 'つよい']]], ['role', '自分の役', [['auto', 'おまかせ'], ['hide', 'かくれる'], ['seek', 'さがす']]]];
 // マップ選びは1枚ずつ。数が増えても、下の設定の位置は変わらない
-const CHOICES = [...MAPS.map(m => m.id), 'random'], turnMap = d => { if (!G?.host) return; sfx('tap'); const n = CHOICES.length; G.send({ t: 'set', v: { map: CHOICES[(CHOICES.indexOf(G.set.map) + d + n) % n] } }); };
+const OPEN = MAPS.filter(m => !m.secret), CHOICES = [...OPEN.map(m => m.id), 'random'], // 秘密のマップは「ランダム」でだけ出る
+  turnMap = d => { if (!G?.host) return; sfx('tap'); const n = CHOICES.length; G.send({ t: 'set', v: { map: CHOICES[(CHOICES.indexOf(G.set.map) + d + n) % n] } }); };
 $('mapl').onclick = () => turnMap(-1); $('mapr').onclick = () => turnMap(1);
 const photo = m => { const i = new Image(); i.src = `img/${m.id}.jpg`; i.alt = ''; i.draggable = false; i.decode?.().catch(() => {}); return i; };
-$('cards').append(...CHOICES.map(id => { const c = document.createElement('div'); c.dataset.id = id; c.append(...id === 'random' ? MAPS.map(photo) : [photo(mapById(id))]); return c; })); // ランダムは全部の写真を並べる
+$('cards').append(...CHOICES.map(id => { const c = document.createElement('div'); c.dataset.id = id; c.append(...id === 'random' ? OPEN.map(photo) : [photo(mapById(id))]); return c; })); // ランダムは全部の写真を並べる
 { let x0 = null; const c = $('cards'); c.onpointerdown = e => { x0 = e.clientX; }; c.onpointerup = e => { if (x0 !== null && Math.abs(e.clientX - x0) > 40) turnMap(e.clientX < x0 ? 1 : -1); x0 = null; }; c.onpointercancel = () => { x0 = null; }; }
 function drawMap() { const id = G.set.map, rnd = id === 'random'; $('lobby').style.backgroundImage = rnd ? '' : `url(img/${id}.jpg)`; for (const c of $('cards').children) c.hidden = c.dataset.id !== id; $('cards').classList.toggle('random', rnd); $('mapname').textContent = rnd ? 'ランダム' : mapById(id).name; $('mapno').textContent = `${CHOICES.indexOf(id) + 1} / ${CHOICES.length}`; }
 $('opts').append(...OPTS.map(([k, t, L]) => { const l = document.createElement('label'), s = document.createElement('select'); l.textContent = t; s.id = 'o-' + k; L.forEach(([v, n]) => s.add(new Option(n, v))); s.onchange = () => G.send({ t: 'set', v: { [k]: typeof L[0][0] === 'number' ? +s.value : s.value } }); l.append(s); return l; }));

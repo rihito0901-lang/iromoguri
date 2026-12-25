@@ -18,6 +18,33 @@ const motif = (g, k, x, y, q) => { // k = 柄の番号。中心 x, y、大きさ
   else if (k === 1) { g.moveTo(x, y - q * .5); g.lineTo(x + q * .36, y); g.lineTo(x, y + q * .5); g.lineTo(x - q * .36, y); } else if (k === 2) { for (let i = 0; i < 3; i++) { g.moveTo(x - q * .1 + i * q * .3 - q * .12, y); g.arc(x - q * .3 + i * q * .3, y, q * .18, Math.PI, 0); } }
   else { g.rect(x - q * .4, y - q * .4, q * .34, q * .34); g.rect(x + q * .06, y - q * .4, q * .34, q * .34); g.rect(x - q * .4, y + q * .06, q * .34, q * .34); g.rect(x + q * .06, y + q * .06, q * .34, q * .34); } g.fill();
 };
+// 線で描いた落書き。k = 絵の番号、中心 x, y、大きさ q。w = 線の太さ
+const line = (g, P) => { g.beginPath(); P.forEach(([x, y]) => g.lineTo(x, y)); g.stroke(); };
+const DIGITS = ['03 02 11 21 32 34 25 15 04 03', '12 21 25', '02 11 21 32 05 35', '01 31 13 33 25 05', '21 04 34 M 22 25', '31 01 03 23 34 25 05', '31 12 04 15 25 34 23 03', '01 31 15', '21 12 23 34 25 14 23 32 21', '32 21 11 02 13 33 32 25', 'M 11 15 M 03 23', '02 22 M 04 24'];
+const scrawl = (g, k, x, y, q, w, r) => {
+  const c = Math.cos, s = Math.sin, at = (a, b) => [x + a * q, y + b * q], arc = (a, b, R, p = 0, e = 6.6, sy = 1) => { const L = []; for (let i = 0; i <= 24; i++) { const t = p + (e - p) * i / 24, j = 1 + .05 * s(t * 3 + k + x); L.push(at(a + c(t) * R * j, b + s(t) * R * sy * j)); } line(g, L); }, pl = (...L) => line(g, L.map(v => at(...v)));
+  g.lineWidth = w; g.lineCap = g.lineJoin = 'round';
+  if (k === 0) pl(...[0, 1, 2, 3, 4, 5].map(i => [s(i * 2.513) * .46, -c(i * 2.513) * .46])); // 一筆書きの星
+  else if (k === 1) { const L = []; for (let i = 0; i < 64; i++) L.push(at(c(i * .33) * i * .0072, s(i * .33) * i * .0072)); line(g, L); }
+  else if (k === 2) pl(...Array.from({ length: 25 }, (_, i) => { const t = i / 24 * 6.283; return [.028 * 16 * s(t) ** 3, -.028 * (13 * c(t) - 5 * c(2 * t) - 2 * c(3 * t) - c(4 * t))]; }));
+  else if (k === 3) { arc(0, -.12, .09); for (let i = 0; i < 6; i++) arc(c(i * 1.047) * .2, -.12 + s(i * 1.047) * .2, .1); pl([0, .1], [.03, .5]); pl([.02, .34], [.18, .24], [.02, .4]); }
+  else if (k === 4) { arc(-.24, .06, .17, 1.6, 4.7); arc(-.04, -.08, .2, 3, 5.9); arc(.24, .04, .19, 4.2, 7.8); pl([-.26, .22], [.28, .22]); }
+  else if (k === 5) { pl([-.32, .42], [-.32, -.04], [.32, -.04], [.32, .42], [-.32, .42]); pl([-.44, 0], [0, -.42], [.44, 0]); pl([-.06, .42], [-.06, .16], [.12, .16], [.12, .42]); pl([-.24, .06], [-.12, .06], [-.12, .18], [-.24, .18], [-.24, .06]); pl([.18, -.24], [.18, -.42], [.28, -.42], [.28, -.14]); }
+  else if (k === 6) pl(...Array.from({ length: 9 }, (_, i) => [-.48 + i * .12, i % 2 ? .16 : -.16]));
+  else if (k === 7) { arc(-.06, 0, .32, 0, 6.6, .6); pl([.24, 0], [.46, -.18], [.46, .18], [.24, 0]); arc(-.22, -.05, .03); arc(-.02, 0, .12, -1.2, 1.2); }
+  else if (k === 8) { arc(0, 0, .4); arc(-.14, -.1, .04); arc(.14, -.1, .04); arc(0, .04, .2, .3, 2.8); }
+  else if (k === 9) { pl([-.42, .26], [-.1, -.1], [.02, .1], [.4, -.24]); pl([.18, -.26], [.42, -.26], [.4, -.02]); }
+  else if (k === 10) { arc(0, .06, .32, -.8, 3.95); pl([-.24, -.16], [-.26, -.42], [-.08, -.24], [.08, -.24], [.26, -.42], [.24, -.16]); arc(-.12, 0, .03); arc(.12, 0, .03); pl([-.05, .14], [0, .18], [.05, .14]); for (const d of [-1, 1]) for (const e of [0, .09]) pl([d * .18, .1 + e], [d * .46, .06 + e * 1.6]); }
+  else if (k === 11) { arc(0, 0, .26); arc(0, 0, .48, -.35, 3.5, .3); pl([-.16, -.12], [.1, -.16]); arc(.06, .04, .06); }
+  else if (k === 12) { pl([-.14, .28], [-.14, -.14], [0, -.46], [.14, -.14], [.14, .28], [-.14, .28]); arc(0, -.08, .07); pl([-.14, .08], [-.3, .32], [-.14, .24]); pl([.14, .08], [.3, .32], [.14, .24]); pl([-.08, .3], [-.03, .46], [0, .34], [.05, .48], [.08, .3]); }
+  else if (k === 13) { pl([-.42, .34], [0, -.4], [.42, .34], [-.42, .34]); for (let i = 1; i < 6; i++) pl([-.42 + i * .14, .34], [-.42 + i * .14 + .1 * (6 - i) / 3, .34 - .1 * (6 - i)]); }
+  else if (k === 14) { pl([-.4, .28], [-.44, -.24], [-.2, .02], [0, -.36], [.2, .02], [.44, -.24], [.4, .28], [-.4, .28]); pl([-.38, .16], [.38, .16]); }
+  else if (k === 15) { arc(.04, 0, .26); for (let i = 0; i < 9; i++) pl([.04 + c(i * .698) * .33, s(i * .698) * .33], [.04 + c(i * .698) * .46, s(i * .698) * .46]); }
+  else if (k === 16) { pl([-.46, .06], [.46, -.3], [.04, .38], [-.08, .12], [.46, -.3]); pl([-.08, .12], [-.46, .06]); pl([-.08, .12], [-.1, .36], [.04, .24]); }
+  else { const D = DIGITS[k === 18 ? 10 : k === 19 ? 11 : Math.floor(r() * 10)]; for (const part of D.split('M')) { const P = part.trim().split(' ').filter(Boolean).map(v => [(+v[0] - 1.5) * .18, (+v[1] - 3) * .18]); if (P.length) pl(...P); } }
+};
+// 紙いっぱいに、つなぎ目なく落書きを並べる。n = 1辺の数、ks = 使う絵の番号
+const doodles = (g, S, cols, o) => { const r = rng(o.seed || 2), n = o.n || 5, q = S / n, ks = o.ks || [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]; let last = -1; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let k; do k = Math.floor(r() * ks.length); while (k === last && ks.length > 1); last = k; const x = (i + .5 + (r() - .5) * .3) * q, y = (j + .5 + (r() - .5) * .3) * q, z = q * (o.fill || .9) * (.75 + r() * .35), a = (r() - .5) * .5; g.strokeStyle = cols[r() < .82 || cols.length < 2 ? 0 : 1 + Math.floor(r() * (cols.length - 1))]; for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { if (x + dx < -z || x + dx > S + z || y + dy < -z || y + dy > S + z) continue; g.save(); g.translate(x + dx, y + dy); g.rotate(a); scrawl(g, ks[k], 0, 0, z, S * (o.w || .006), ks[k] === 17 ? rng(i * 31 + j * 7 + 5) : r); g.restore(); } } };
 // 模様の一覧。c は色の配列、S は canvas の一辺(px)
 const PAINT = {
   flat(g, S, c) { g.fillStyle = c[0]; g.fillRect(0, 0, S, S); },
@@ -122,6 +149,26 @@ const PAINT = {
     g.strokeStyle = c[5]; g.lineWidth = S * .02; g.lineCap = 'round';
     for (let i = 0; i < 3; i++) { g.beginPath(); for (let t = 0; t <= 1; t += .05) g.lineTo(S * (.16 + i * .07 + Math.sin(t * 6) * .015), S * (.45 - t * .25)); g.stroke(); }
   },
+  // ノートの紙。c = [紙, けい線, 落書きの線, 差し色...]。o.grid = 方眼、o.rule = けい線の数(0でなし)
+  paper(g, S, c, o) {
+    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); const n = o.rule ?? 8; g.strokeStyle = c[1]; for (let i = 0; i < n; i++) { g.lineWidth = S * (o.grid && i % 4 === 0 ? .005 : .0028); const y = (i + .5) * S / n; line(g, [[0, y], [S, y]]); if (o.grid) line(g, [[y, 0], [y, S]]); }
+    if (o.n !== 0) doodles(g, S, c.slice(2), o);
+  },
+  // えんぴつの斜線。o.cross で網目、o.wild でぐるぐるの塗りつぶし
+  hatch(g, S, c, o) {
+    const r = rng(o.seed || 6), n = o.n || 14; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; g.lineCap = 'round'; g.lineWidth = S * (o.w || .009);
+    if (o.wild) for (let j = 0; j < n; j++) { const y = (j + .5) * S / n, a = S / n * .8; for (const dy of [-S, 0, S]) { const L = []; for (let x = 0; x <= S; x += S / 256) L.push([x + Math.sin(x / S * 6.283 * 8 + j) * a * .7, y + dy + Math.cos(x / S * 6.283 * 8 + j) * a + Math.sin(x / S * 6.283 + j * 2) * a * .4]); line(g, L); } }
+    else for (const d of o.cross ? [1, -1] : [1]) for (let i = -n; i < n * 2; i++) { const x = (i + .5) * S / n; line(g, Array.from({ length: 9 }, (_, k) => [x + d * k / 8 * S + Math.sin(k * .785 * 2 + (i + n) % n) * S * .004, S - k / 8 * S])); }
+  },
+  // 線で描いたれんが(o.wood なら木の板、o.scale ならうろこ)
+  sketch(g, S, c, o) {
+    const r = rng(o.seed || 12), n = o.n || 6, q = S / n; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; g.lineCap = 'round'; g.lineWidth = S * (o.w || .008);
+    if (o.scale) for (let j = 0; j <= n * 2; j++) for (let i = -1; i <= n; i++) { const x = (i + .5 + (j % 2) * .5) * q, y = j * q / 2; for (const R of [.5, .3]) { g.beginPath(); g.arc(x, y - q * .5, q * R, .1, 3.04); g.stroke(); } }
+    else if (o.wood) for (let j = 0; j < n; j++) { line(g, [[0, j * q], [S, j * q]]); const x = r() * S; line(g, [[x, j * q], [x, (j + 1) * q]]); g.lineWidth = S * .004; for (const t of [.32, .66]) line(g, Array.from({ length: 33 }, (_, k) => [k / 32 * S, (j + t) * q + Math.sin(k / 32 * 6.283 * 2 + j * 2) * q * .1])); g.beginPath(); g.ellipse((.2 + r() * .6) * S, (j + .5) * q, q * .16, q * .08, 0, 0, 7); g.stroke(); g.lineWidth = S * (o.w || .008); }
+    else for (let j = 0; j < n; j++) for (let i = -1; i <= n / 2; i++) { const x = (i + (j % 2) * .5) * q * 2, y = j * q, m = q * .07; line(g, [[x + m, y + m], [x + q * 2 - m, y + m], [x + q * 2 - m, y + q - m], [x + m, y + q - m], [x + m, y + m]]); if ((i + 1 + j * 2) % 5 === 0) for (let k = 0; k < 4; k++) line(g, [[x + q * (.5 + k * .22), y + q * .75], [x + q * (.68 + k * .22), y + q * .35]]); }
+  },
+  // まんがの網点。下へ行くほど点が大きい
+  tone(g, S, c, o) { const n = o.n || 16, q = S / n; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1]; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const h of [0, .5]) { const e = .5 - .5 * Math.cos((y + h) / n * 6.283); g.beginPath(); g.arc((x + .25 + h) * q, (y + .25 + h) * q, q * (.1 + e * .2), 0, 7); g.fill(); } },
   // 本の背表紙。c[0] = 棚の奥の暗い色
   // 葉のしげみや草。c[0] = いちばん奥の暗い色
   leaf(g, S, c, o) {
@@ -171,12 +218,12 @@ const cache = new Map();
 /** 素材を作る。size = 模様1枚が覆う長さ(m)。fit:true なら面いっぱいに1枚貼る。 */
 export function pattern(kind, colors, o = {}) {
   const key = JSON.stringify([kind, colors, o]); if (cache.has(key)) return cache.get(key);
-  const D = kind === 'flat' ? 4 : kind === 'mural' || o.deco || o.paper ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const D = kind === 'flat' ? 4 : ['mural', 'paper', 'hatch', 'sketch', 'tone'].includes(kind) || o.deco || o.paper ? 512 : 256, S = kind === 'flat' ? 4 : D * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.scale(S / D, S / D); PAINT[kind](g, D, colors, o);
   const px = g.getImageData(0, 0, S, S).data, map = new THREE.CanvasTexture(cv);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const m = {
-    kind, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
+    kind, dark: !!o.dark, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
      unit: kind === 'crate' ? o.size || 1 : kind === 'tiles' ? (o.size || 1) / (o.n || 4) * (o.checker ? 2 : 1) : 0,
     // タイルや木箱の板が面の端で細切れにならないよう、模様のくり返しをちょうどの数に合わせる
     fitted(v) { return this.unit ? Math.max(1, Math.round(v / this.unit)) * this.unit : v; }, three: receive(new THREE.MeshLambertMaterial({ map, emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 })),

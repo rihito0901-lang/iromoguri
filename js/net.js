@@ -1,6 +1,6 @@
 // 通信。部屋を作った人の端末が親になり、全員が親へ直接つなぐ(WebRTC)
 // VERSION = 遊び方やマップが変わったら1つ上げる。番号が違う人どうしは一緒に遊べないので、入るときに確かめる
-export const VERSION = 18;
+export const VERSION = 19;
 const PREFIX = 'iromoguri-room-', ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PUBLIC = 8;
 export const newCode = () => Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
 export const canOnline = () => typeof window.Peer === 'function' && typeof RTCPeerConnection === 'function' && !window.IROMOGURI_OFFLINE;

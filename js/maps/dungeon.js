@@ -44,7 +44,7 @@ export default {
     const bars = (x0, x1, z) => { const n = Math.round((x1 - x0) / .3), w = (x1 - x0) / n; for (let i = 0; i <= n; i++) b.cyl(x0 + i * w, 0, z, .02, 2.4, iron); for (const y of [1.1, 2.36]) b.box((x0 + x1) / 2, y, z, x1 - x0, .05, .05, iron); }; // 小さい人はすき間を通れる
     const vase = (x, z, s, m, band) => [[0, .16, .15, .03], [.03, .15, .27, .2], [.23, .27, .26, .12], [.35, .26, .1, .17], [.52, .1, .09, .06], [.58, .09, .15, .05]].forEach(([Y, r, t, h], i) => b.cyl(x, Y * s, z, r * s, h * s, i === 2 ? band : m, { top: t * s, plain: true }));
     const rack = (x, z, w, k) => { for (let i = 0; i < 4; i++) { b.box(x, .06 + i * .5, z, w, .42, .42, books[(i + k) % 3]); b.box(x, .48 + i * .5, z, w + .08, .08, .5, oak); } b.box(x, 0, z, w + .08, .06, .5, oak); for (const s of [-1, 1]) b.box(x + s * (w / 2 + .06), 0, z, .08, 2.12, .52, oak); };
-    const shroom = (x, z, s, c) => { b.cyl(x, 0, z, .12 * s, .5 * s, stem, { top: .09 * s, plain: true }); [[.46, .36, .4, .08], [.54, .4, .3, .1], [.64, .3, .05, .12]].forEach(([y, a, t, h]) => b.cyl(x, y * s, z, a * s, h * s, c, { top: t * s, plain: true })); };
+    const shroom = (x, z, s, c) => { b.cyl(x, 0, z, .12 * s, .5 * s, stem, { top: .09 * s, plain: true, open: true }); [[.46, .36, .4, .08], [.54, .4, .3, .1], [.64, .3, .05, .12]].forEach(([y, a, t, h]) => b.cyl(x, y * s, z, a * s, h * s, c, { top: t * s, plain: true, open: true })); };
     const spike = (x, z, r, h) => { b.cyl(x, 0, z, r, h * .4, rock, { top: r * .62, plain: true }); b.cyl(x, h * .4, z, r * .62, h * .6, rock, { top: r * .06, plain: true }); };
 
     // 魔法使いの書庫(北西)

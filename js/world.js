@@ -59,7 +59,7 @@ export class World {
         const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || 20), uv = g.attributes.uv;
         if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * h / pat.size);
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) for (let i = 0; i < 10; i++) { const u = (i - 4.5) / 5 * r, c = Math.sqrt(r * r - (Math.max(0, Math.abs(u) - r / 10)) ** 2); solid(x, y + h / 2 - c, z + u, h, c * 2, r / 5); } // 横だおしの円柱は、丸みに沿って10枚に分ける
-          else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); }
+          else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); if (o.open) this.colliders.at(-1).open = true; }
         return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain, r > .02 && (!!o.rz || y > .02)), pat, x, y + h / 2, z, o);
       },
       ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); if (o.wet) this.colliders.at(-1).wet = true; const g = new THREE.SphereGeometry(r, r < .1 ? 8 : 16, r < .1 ? 6 : pat.kind === 'rock' ? 9 : 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
@@ -256,10 +256,10 @@ export class World {
     }
   }
   /** 当たり判定だけを相手にした速い光線。何かに当たるまでの距離を返す */
-  cast(o, d, max, boxes, big) { // big = 小物(人と同じくらいの大きさの物)は無視する
+  cast(o, d, max, boxes, big) { // big = 小物(人と同じくらいの大きさの物)と、下が開けたきのこは無視する
     let best = max;
     for (const c of this.colliders) {
-      if (boxes && c.rad || big && c.small) continue; let t0 = 0, t1 = best;
+      if (boxes && c.rad || big && (c.small || c.open)) continue; let t0 = 0, t1 = best;
       for (const [a, b, p, v] of [[c.x0, c.x1, o.x, d.x], [c.y0, c.y1, o.y, d.y], [c.z0, c.z1, o.z, d.z]]) {
         if (Math.abs(v) < 1e-9) { if (p < a || p > b) { t1 = -1; break; } continue; }
         let m = (a - p) / v, n = (b - p) / v; if (m > n) [m, n] = [n, m]; if (m > t0) t0 = m; if (n < t1) t1 = n; if (t0 > t1) break;
@@ -284,7 +284,7 @@ export class World {
   /** 両側か頭の上がふさがった、狭い隙間にいるか。half は体の大きさの半分 */
   tight(p, half) {
     const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .56, false, true);
-    return L(1, 0, 0) + L(-1, 0, 0) < .56 || L(0, 0, 1) + L(0, 0, -1) < .56 || L(0, 1, 0) < half[1] + .2;
+    return L(1, 0, 0) + L(-1, 0, 0) < .56 || L(0, 0, 1) + L(0, 0, -1) < .56 || L(0, 1, 0) < half[1] + .2; // きのこのかさの下は、まわりが開けているので数えない
   }
   /** 見た目の面に光線を当て、その場所の塗り色を読む */
   color(o, d, far = 60) {

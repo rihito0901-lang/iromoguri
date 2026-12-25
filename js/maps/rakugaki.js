@@ -37,12 +37,12 @@ export default {
     const V = { solid: false }, flat = { solid: false, shadow: false };
     const yellow = P('stripes', ['#f0c53f', '#e3b52f', '#f7d566'], { n: 6, size: .9, h: 1 }), pink = P('speckle', ['#e8a0a0', '#dd9090', '#f0b3b0'], { size: .5 }), tan = P('speckle', ['#ecd3a4', '#e2c48f'], { size: .5 }), steel = P('flat', ['#b9c0c6']), crumple = P('rock', [PAPER, '#e4e0d6', '#d3cfc6'], { size: .8, seed: 5 });
     b.plan(PLAN, 3.2, {
-      T: { floor: paper([3, 4, 6, 0, 9], { size: 3, n: 5, w: .0045, rule: 12 }), wall: paper([5, 4, 3, 15, 16, 10], { n: 5, seed: 3 }) },
-      G: { floor: P('paper', [PAPER, BLUE, INK, RED], { size: 2, grid: true, rule: 16, n: 3, ks: [13, 9, 6] }), wall: P('paper', [PAPER, BLUE, INK, RED, PEN], { size: 2, grid: true, rule: 16, n: 4, seed: 9, ks: [13, 6, 9, 1, 0] }) },
-      S: { floor: P('paper', [INK, '#3b3945', '#f1efe6', '#f3d65a'], { size: 2.4, rule: 0, n: 7, ks: [0, 0, 1, 11], fill: .6, w: .004, dark: true }), wall: P('paper', [INK, '#3b3945', '#f1efe6', '#f3d65a', '#e98a82'], { size: 2, rule: 0, n: 5, seed: 4, ks: [11, 12, 0, 15, 4], dark: true }) },
-      C: { floor: paper(undefined, { size: 3.2, n: 6, seed: 8, w: .004, rule: 14 }), wall: paper([1, 2, 8, 10, 7, 0, 14, 6], { n: 5, seed: 5 }) },
+      T: { floor: paper([3, 4, 6, 0, 9], { size: 3, n: 6, w: .0045, rule: 12 }), wall: paper([5, 4, 3, 15, 16, 10], { n: 5, seed: 3 }) },
+      G: { floor: P('paper', [PAPER, BLUE, INK, RED], { size: 2, grid: true, rule: 16, n: 4, ks: [13, 9, 6] }), wall: P('paper', [PAPER, BLUE, INK, RED, PEN], { size: 2, grid: true, rule: 16, n: 4, seed: 9, ks: [13, 6, 9, 1, 0] }) },
+      S: { floor: P('paper', [INK, '#3b3945', '#f1efe6', '#f3d65a'], { size: 3, rule: 0, n: 6, ks: [0, 0, 1, 11], fill: .6, w: .004, dark: true }), wall: P('paper', [INK, '#3b3945', '#f1efe6', '#f3d65a', '#e98a82'], { size: 2, rule: 0, n: 5, seed: 4, ks: [11, 12, 0, 15, 4], dark: true }) },
+      C: { floor: paper(undefined, { size: 3, n: 6, seed: 8, w: .004, rule: 12 }), wall: paper([1, 2, 8, 10, 7, 0, 14, 6], { n: 5, seed: 5 }) },
       M: { floor: P('paper', [PAPER, BLUE, INK], { size: 2, grid: true, rule: 12, n: 4, ks: [17, 18, 19] }), wall: paper([17, 17, 18, 17, 19, 13], { n: 6, seed: 7, w: .007 }) },
-      K: { floor: P('sketch', [PAPER, '#6d6a76'], { size: 2, n: 6, wood: true, w: .005 }), wall: P('sketch', [PAPER, INK], { size: 2, n: 8, w: .005 }) },
+      K: { floor: P('sketch', [PAPER, '#6d6a76'], { size: 2, n: 8, wood: true, w: .005 }), wall: P('sketch', [PAPER, INK], { size: 2, n: 8, w: .005 }) },
       P: { floor: P('tone', [PAPER, '#9b98a2'], { size: 1.6 }), wall: P('tone', [PAPER, '#55525e'], { size: 2, n: 22 }) },
     }, P('flat', ['#2f2d37']), hatch);
 

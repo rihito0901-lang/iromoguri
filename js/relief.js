@@ -6,9 +6,9 @@ import { rng } from './textures.js';
 class Mesher {
   constructor() { this.p = []; this.n = []; this.t = []; }
   /** 表から見て左回りの多角形。pts = [[x,y,z],...], uv = [[u,v],...] */
-  poly(pts, uv) {
+  poly(pts, uv, N) { // N = 角ごとの面の向き。省くと平らな面
     const [a, b, c] = pts, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...n) || 1;
-    for (let i = 1; i < pts.length - 1; i++) for (const k of [0, i, i + 1]) { this.p.push(...pts[k]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.t.push(...uv[k]); }
+    for (let i = 1; i < pts.length - 1; i++) for (const k of [0, i, i + 1]) { this.p.push(...pts[k]); this.n.push(...(N ? N[k] : [n[0] / l, n[1] / l, n[2] / l])); this.t.push(...uv[k]); }
   }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2)); return g; }
 }
@@ -20,7 +20,7 @@ export function reliefBox(w, h, d, pat, only) {
   const M = new Mesher(), H = [w / 2, h / 2, d / 2], R = rng(++seed * 97), rel = pat.fit ? null : pat.relief, deep = rel ? Math.min(rel.deep, Math.min(w, h, d) * .2) : 0, bev = Math.min(.018, Math.min(w, h, d) * .16);
   for (const [name, c, U, V, N] of FACES) {
     if (only && !only.includes(name) || pat.row && N[1]) continue; // 本の列の上と下は棚板にかくれるので作らない(作ると、本の上に切れはしが見える)
-    const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W), sy = pat.fit || pat.row ? T : pat.size * T / pat.fitted(T);
+    const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W, 0), sy = pat.fit || pat.row ? T : pat.size * T / pat.fitted(T, 1);
     const P = (a, b, z) => [0, 1, 2].map(i => o[i] + U[i] * a + V[i] * b - N[i] * z), t = (a, b) => [a / sx, b / sy], q = rel && name !== 'ny' && W > .06 && T > .06;
     if (!q) { // 角を丸めた平らな面
       const e = only ? 0 : bev; M.poly([P(e, e, 0), P(W - e, e, 0), P(W - e, T - e, 0), P(e, T - e, 0)], [t(e, e), t(W - e, e), t(W - e, T - e), t(e, T - e)]);
@@ -41,15 +41,29 @@ export function reliefBox(w, h, d, pat, only) {
 }
 /** 円柱。上下のふち、板を並べたような縦みぞをつける */
 export function reliefCyl(top, r, h, seg, pat, plain, under) {
-  const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', n = groove ? Math.max(12, Math.round(2 * Math.PI * r / .11)) : seg, k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), vy = pat.fit || pat.row ? h : pat.size, lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06), inner = Math.max(top * .8, top - .025);
+  const M = new Mesher(), groove = pat.kind === 'stripes' || pat.kind === 'planks', k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * r / pat.size)), bars = pat.kind === 'stripes' && pat.step[0] ? k * Math.round(pat.size / pat.step[0]) : 0, n = groove ? (bars >= 8 && bars < 90 ? bars : Math.max(12, Math.round(2 * Math.PI * r / .11))) : seg, smooth = !groove && seg >= 8, vy = pat.fit || pat.row ? h : pat.size * h / pat.fitted(h, 1), lip = Math.min(.03, h * .12), dent = Math.min(.012, r * .06), inner = Math.max(top * .8, top - .025);
   const lv = h < 1.6 && !plain ? [[0, 0], [lip, 0], [lip * 1.3, dent], [h - lip * 1.3, dent], [h - lip, 0], [h, 0]] : [[0, 0], [h, 0]], at = (a, y, s) => { const R = r + (top - r) * y / h - s; return [Math.sin(a) * R, y - h / 2, Math.cos(a) * R]; };
   for (let i = 0; i < n; i++) {
     const a = i / n, b = (i + 1) / n, g = groove ? .1 / n : 0, cols = groove ? [[a, a + g, .012, 0], [a + g, b - g, 0, 0], [b - g, b, 0, .012]] : [[a, b, 0, 0]];
-    for (const [u, v, s, e] of cols) for (let j = 0; j < lv.length - 1; j++) { const [y, p] = lv[j], [Y, q] = lv[j + 1]; M.poly([at(u * 2 * Math.PI, y, p + s), at(v * 2 * Math.PI, y, p + e), at(v * 2 * Math.PI, Y, q + e), at(u * 2 * Math.PI, Y, q + s)], [[u * k, y / vy], [v * k, y / vy], [v * k, Y / vy], [u * k, Y / vy]]); }
+    for (const [u, v, s, e] of cols) for (let j = 0; j < lv.length - 1; j++) { const [y, p] = lv[j], [Y, q] = lv[j + 1]; const sl = (p - q + (r - top) * (Y - y) / h) * -1, L = Math.hypot(Y - y, sl), N = a => [Math.sin(a) * (Y - y) / L, -sl / L, Math.cos(a) * (Y - y) / L], U = u * 2 * Math.PI, W = v * 2 * Math.PI; M.poly([at(U, y, p + s), at(W, y, p + e), at(W, Y, q + e), at(U, Y, q + s)], [[u * k, y / vy], [v * k, y / vy], [v * k, Y / vy], [u * k, Y / vy]], smooth ? [N(U), N(W), N(W), N(U)] : null); }
     const c = (q, w) => [Math.sin(q * 2 * Math.PI) * w, Math.cos(q * 2 * Math.PI) * w], [x0, z0] = c(a, top), [x1, z1] = c(b, top), [i0, k0] = c(a, inner), [i1, k1] = c(b, inner), y = h / 2, D = Math.min(.004, h * .1), uv = (x, z) => [(x / top + 1) / 2, (z / top + 1) / 2];
     M.poly([[x0, y, z0], [x1, y, z1], [i1, y - D, k1], [i0, y - D, k0]], [uv(x0, z0), uv(x1, z1), uv(i1, k1), uv(i0, k0)]); M.poly([[0, y - D, 0], [i0, y - D, k0], [i1, y - D, k1]], [uv(0, 0), uv(i0, k0), uv(i1, k1)]);
     if (under || r > .3 || r > top) { const [u0, v0] = c(a, r), [u1, v1] = c(b, r), w = (x, z) => [(x / r + 1) / 2, (z / r + 1) / 2]; M.poly([[0, -y, 0], [u1, -y, v1], [u0, -y, v0]], [w(0, 0), w(u1, v1), w(u0, v0)]); } // 下から見える底
   } return M.geo();
+}
+/** ろくろで回したような丸い形。prof = [[半径, 高さ], ...] を下から上へ。o.lobes = しぼったクリームのひだの数、o.twist = ねじれ、o.deep = ひだの深さ、o.planar = 模様を真上から貼る(クッキーなど平たい物) */
+export function lathe(prof, pat, { seg = 24, lobes = 0, twist = 0, deep = .16, planar = false, ox = 0, oz = 0 } = {}) {
+  const H = prof.at(-1)[1] - prof[0][1], R = Math.max(...prof.map(p => p[0])), n = lobes ? lobes * 4 : seg, m = prof.length, p = [], uv = [], ix = [], k = pat.fit ? 1 : Math.max(1, Math.round(2 * Math.PI * R / pat.size)); let run = 0; const len = prof.map((q, i) => run += i ? Math.hypot(q[0] - prof[i - 1][0], q[1] - prof[i - 1][1]) : 0);
+  for (let j = 0; j < m; j++) for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, w = a + twist * j / (m - 1), r = prof[j][0] * (lobes ? 1 - deep * (.5 - .5 * Math.cos(a * lobes)) : 1); p.push(Math.sin(w) * r, prof[j][1], Math.cos(w) * r); if (planar) uv.push((Math.sin(w) * r + ox) / pat.size, (Math.cos(w) * r + oz) / pat.size); else uv.push(i / n * k, pat.fit || pat.row ? len[j] / run : len[j] / pat.size); }
+  for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; if (prof[j][0] > 1e-4) ix.push(a, b, d); if (prof[j + 1][0] > 1e-4) ix.push(a, d, c); }
+  return finish(p, uv, ix, (N, P) => { for (let j = 0; j < m; j++) { const a = j * (n + 1), b = a + n; for (let c = 0; c < 3; c++) { const v = N.array[a * 3 + c] + N.array[b * 3 + c]; N.array[a * 3 + c] = N.array[b * 3 + c] = v; } } });
+}
+const finish = (p, uv, ix, seam) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); seam?.(g.attributes.normal); g.normalizeNormals(); return g.toNonIndexed(); };
+/** たれるクリームやチョコ。at(u) = [x, z, 外向きx, 外向きz]、L = 道のりの長さ、y = 上の高さ、drop = いちばん長いしずくの長さ */
+export function drips(at, L, y, drop, thick, pat, seed = 1) {
+  const r = rng(seed * 131), F = [], p = [], uv = [], ix = [], n = Math.ceil(L / .045), T = [0, .12, .4, .72, .92, 1]; for (let u = .06; u < L;) { const w = .045 + r() * .04 + drop * (.09 + r() * .05); F.push([u + w, w, drop * (.25 + r() * .6)]); u += w * 2 + r() * .1; }
+  for (let i = 0; i <= n; i++) { const u = i / n * L, base = drop * .2 + drop * .04 * Math.sin(u * 9), len = Math.max(base, ...F.filter(f => Math.abs(f[0] - u) < f[1]).map(f => base + (f[2]) * Math.pow(1 - ((u - f[0]) / f[1]) ** 2, .42))), [x, z, a, b] = at(u); for (const t of T) { const o = t === 0 ? 0 : t === 1 ? -.004 : thick * (.55 + .45 * Math.sin(t * 2.9)) * (t > .9 ? .8 : 1); p.push(x + a * o, y - len * t + (t === 0 ? thick * .25 : 0), z + b * o); uv.push(u / pat.size, (y - len * t) / pat.size); } }
+  const m = T.length; for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + m; ix.push(a, a + 1, b + 1, a, b + 1, b); } return finish(p, uv, ix);
 }
 /** 水面: ゆるい波 */
 export function waves(w, h, d, pat) {

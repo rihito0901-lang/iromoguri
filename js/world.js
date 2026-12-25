@@ -4,7 +4,7 @@ import { rng } from './textures.js';
 import { props } from './props.js';
 import { clutter } from './clutter.js';
 import { TALL, STEP, N, flat } from './body.js';
-import { reliefBox, reliefCyl, waves } from './relief.js';
+import { reliefBox, reliefCyl, waves, lathe, drips } from './relief.js';
 
 const CELL = .5, STEEP = .6, SMALL = .2; // SMALL = これより細い当たりは、小さな人のもの。STEEP = 立てる斜面の限界(面の向きの縦の成分。約53度)
 export class World {
@@ -61,8 +61,8 @@ export class World {
       box: (x, y, z, w, h, d, pat, o = {}) => {
         if (o.solid === false && o.pick !== false && !o.faces && Math.min(w, h, d) > .024) o = { ...o, solid: true }; // 体が中に隠れてしまう厚みの飾りには、当たりをつける
         const g = new THREE.BoxGeometry(w, h, d);
-        const whole = v => pat.fitted(v) / pat.size; if (pat.kind === 'water') this.pools.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h - .012 });
-        if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * whole(a), uv.getY(i) * (pat.row ? 1 : whole(c))); } }
+        const whole = (v, axis) => pat.fitted(v, axis) / pat.size; if (pat.kind === 'water') this.pools.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h - .012 });
+        if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * whole(a, 0), uv.getY(i) * (pat.row ? 1 : whole(c, 1))); } }
         if (o.solid !== false) {
           if (!o.rx) solid(x, y, z, w, h, d);
           else { const n = 12, s = Math.sin(o.rx), c = Math.cos(o.rx); for (let i = 0; i < n; i++) { const k = ((i + .5) / n - .5) * d; solid(x, y + h / 2 - k * s - h / 2, z + k * c, w, h, d / n * c + .01); } } // 傾いた板は細い段に分ける
@@ -70,16 +70,34 @@ export class World {
         return put(g, pat.kind === 'water' ? waves(w, h, d, pat) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
       },
       cyl: (x, y, z, r, h, pat, o = {}) => {
-        const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || 20), uv = g.attributes.uv;
-        if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * (pat.row ? 1 : h / pat.size));
+        const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || (r > .6 && !o.rz ? 40 : 20)), uv = g.attributes.uv;
+        if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * r / pat.size)), uv.getY(i) * (pat.row ? 1 : pat.fitted(h, 1) / pat.size));
         if (o.solid !== false) { const T = o.top ?? r; if (o.rz) for (let i = 0; i < 10; i++) { const u = (i - 4.5) / 5 * r, c = Math.sqrt(r * r - (Math.max(0, Math.abs(u) - r / 10)) ** 2); solid(x, y + h / 2 - c, z + u, h, c * 2, r / 5); } // 横だおしの円柱は、丸みに沿って10枚に分ける
           else round(x, z, y, y + h, Math.max(r, T), Y => r + (T - r) * Math.max(0, Math.min(1, (Y - y) / h))); if (o.open) this.colliders.at(-1).open = true; }
-        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || 28, pat, o.plain, r > .02 && (!!o.rz || y > .02)), pat, x, y + h / 2, z, o);
+        return put(g, reliefCyl(o.top ?? r, r, h, o.seg || (r > .6 && !o.rz ? 56 : 28), pat, o.plain, r > .02 && (!!o.rz || y > .02)), pat, x, y + h / 2, z, o);
       },
-      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); if (o.wet) this.colliders.at(-1).wet = true; const g = new THREE.SphereGeometry(r, r < .1 ? 8 : 16, r < .1 ? 6 : pat.kind === 'rock' ? 9 : 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
+      ball: (x, y, z, r, pat, o = {}) => { if (o.solid !== false) round(x, z, y, y + r * 2, r, Y => Math.sqrt(Math.max(0, r * r - (Y - y - r) ** 2)), true); if (o.wet) this.colliders.at(-1).wet = true; const g = new THREE.SphereGeometry(r, r < .05 ? 8 : r < .1 ? 14 : 16, r < .05 ? 6 : r < .1 ? 10 : pat.kind === 'rock' ? 9 : 12); if (!pat.fit) { const uv = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * Math.max(1, Math.round(k / 2))); }
         let look = g.toNonIndexed(); if (pat.kind === 'leaf' || pat.kind === 'rock') { const rock = pat.kind === 'rock', q = x * 3.7 + z * 5.3; // 葉や岩: 1つずつ違うでこぼこの形にする
           const p = look.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), A = X / r, C = Y / r, D = Z / r, n = rock ? Math.sin(A * 3.1 + C * 2.3 + q) * .6 + Math.sin(D * 3.7 - C * 1.9 + q * 2) * .4 : Math.sin(A * 7 + C * 5 + q) * Math.sin(D * 8 - C * 4 + q) , s = 1 - (rock ? .055 : .045) * (1 + n); p.setXYZ(i, X * s, Y * s, Z * s); } look.computeVertexNormals(); }
         return put(g, look, pat, x, y + r, z, o); },
+      /** ろくろで回したような丸い形(いちご、しぼったクリーム、プリンなど)。prof = [[半径, 高さ], ...] を下から上へ */
+      lathe: (x, y, z, prof, pat, o = {}) => {
+        const look = lathe(prof, pat, { ...o, ox: x, oz: z }); if (o.solid !== false) for (let i = 0; i < prof.length - 1; i++) { const [r0, a] = prof[i], [r1, c] = prof[i + 1]; if (c - a < .004) continue; round(x, z, y + a, y + c, Math.max(r0, r1), Y => r0 + (r1 - r0) * Math.max(0, Math.min(1, (Y - y - a) / (c - a)))); if (o.wet) this.colliders.at(-1).wet = true; }
+        return put(look, look.clone(), pat, x, y, z, o);
+      },
+      /** 曲がった管(杖の形のあめ)。pts = 通る点 [[x, y, z], ...]。当たりは別につける */
+      tube: (pts, r, pat, o = {}) => {
+        const C = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), L = C.getLength(), g = new THREE.TubeGeometry(C, Math.ceil(L / .06), r, 14), u = g.attributes.uv, k = Math.max(1, Math.round(2 * Math.PI * r / pat.size)); for (let i = 0; i < u.count; i++) u.setXY(i, u.getY(i) * k, u.getX(i) * L / pat.size);
+        const q = g.toNonIndexed(); return put(q, q.clone(), pat, 0, 0, 0, o);
+      },
+      /** 物の上のふちからたれるクリーム。line = [[x, z], ...] を、外側が進む向きの右になるように並べる。丸い物は { x, z, r } */
+      drip: (line, y, drop, pat, thick = .04) => {
+        this.drops = (this.drops || 0) + 1; const go = (at, L) => { const g = drips(at, L, y, drop, thick, pat, this.drops); put(g, g.clone(), pat, 0, 0, 0, { shadow: false }); };
+        if (line.r) go(u => { const a = -u / line.r; return [line.x + Math.sin(-a) * line.r, line.z + Math.cos(-a) * line.r, Math.sin(-a), Math.cos(-a)]; }, line.r * 2 * Math.PI);
+        else for (let i = 0; i < line.length - 1; i++) { const [[a, b], [c, d]] = [line[i], line[i + 1]], L = Math.hypot(c - a, d - b), p = (c - a) / L, q = (d - b) / L; go(u => [a + p * u, b + q * u, -q, p], L); }
+      },
+      /** ばらばらの平たい石やクッキーを並べた道。端で1枚が途中から切れない。shape(x, z, 半径) で1枚を置く */
+      path: (x, z, w, d, r, shape) => { const cols = Math.max(1, Math.round(w / (r * 2.02))), rows = Math.max(1, Math.round(d / (r * 1.92))), long = w > d; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const off = long ? [0, (i % 2 - .5) * d / rows * .5] : [(j % 2 - .5) * w / cols * .5, 0]; shape(x + ((i + .5) / cols - .5) * w + off[0] + (b.rand() - .5) * r * .25, z + ((j + .5) / rows - .5) * d + off[1] + (b.rand() - .5) * r * .25, r * (.82 + b.rand() * .2)); } },
       // 浮き輪の形。y は底の高さ。stand = 'x' か 'z' で、その向きを正面にして立てる。穴の中には入れる
       ring: (x, y, z, R, r, pat, stand, o = {}) => {
         const g = new THREE.TorusGeometry(R, r, 12, 32), uv = g.attributes.uv, n = 12, Y = stand ? y + R + r : y + r; if (!pat.fit) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(2 * Math.PI * R / pat.size)), uv.getY(i));
@@ -123,9 +141,9 @@ export class World {
       // trim = 壁の下の幅木と、壁ぎわの細い柱の素材
       room: (floor, wall, h, trim, posts = []) => {
         const { W, D } = this, t = .4;
-        if (floor) b.box(0, -.4, 0, W + .2, .4, D + .2, floor, { solid: false, shadow: false, faces: ['py'] });
-        b.box(0, 0, -D / 2 - t / 2, W + t, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W + t, h, t, wall, { faces: ['nz', 'py'] });
-        b.box(-W / 2 - t / 2, 0, 0, t, h, D + t, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D + t, wall, { faces: ['nx', 'py'] });
+        if (floor) b.box(0, -.4, 0, W, .4, D, floor, { solid: false, shadow: false, faces: ['py'] });
+        b.box(0, 0, -D / 2 - t / 2, W, h, t, wall, { faces: ['pz', 'py'] }); b.box(0, 0, D / 2 + t / 2, W, h, t, wall, { faces: ['nz', 'py'] });
+        b.box(-W / 2 - t / 2, 0, 0, t, h, D, wall, { faces: ['px', 'py'] }); b.box(W / 2 + t / 2, 0, 0, t, h, D, wall, { faces: ['nx', 'py'] });
         for (const s of [-1, 1]) { b.box(0, -.06, s * (D / 2 - .015), W, .23, .03, trim); b.box(s * (W / 2 - .015), -.06, 0, .03, .23, D, trim); for (const k of [-1, 1]) b.box(s * (W / 2 - .03), -.06, k * (D / 2 - .03), .06, h + .06, .06, trim); }
         if (wall.kind !== 'leaf') for (const s of [-1, 1]) { b.box(0, h, s * (D / 2 + t / 2), W + t * 2 + .1, .1, t + .1, trim); b.box(s * (W / 2 + t / 2), h, 0, t + .1, .1, D - .1, trim); } // 壁の上のふち
         for (const [x, z] of posts) b.box(Math.abs(x) >= W / 2 ? Math.sign(x) * (W / 2 - .06) : x, 0, Math.abs(z) >= D / 2 ? Math.sign(z) * (D / 2 - .06) : z, Math.abs(x) >= W / 2 ? .12 : .4, h, Math.abs(z) >= D / 2 ? .12 : .4, trim);

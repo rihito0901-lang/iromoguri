@@ -10,7 +10,7 @@ export default {
     const V = { solid: false }, glass = P('flat', ['#bfe3ea']), cream = P('flat', ['#fff3dc']), steel = P('flat', ['#b9c6cc']), blue = P('flat', ['#4a86b8']), stave = P('stripes', ['#b87a48', '#c98b56', '#ad7040'], { n: 9, size: .8 }), deck = P('planks', ['#a8683f', '#9c5f39'], { size: .5, n: 3 });
     const tile = P('tiles', ['#e9f4f0', '#8fd3d0', '#a9dfda', '#7cc5c7'], { size: 1.6, seed: 4, deco: 3 }), white = P('tiles', ['#cfe0dc', '#fbf7ec', '#f4efe2'], { size: 1.2, deco: 2 }),
       wall = P('tiles', ['#e8d9c4', '#fff3dc', '#fbe9cb'], { size: 2, deco: 4 }), wood = P('planks', ['#c98b56', '#bd7f4b', '#d29862'], { size: 1.6, knots: 2 }), dark = P('planks', ['#7a4a33', '#6d412d'], { size: 1 }),
-      water = P('water', ['#4fb6c9', '#9be3e4'], { size: 2.4 }), herb = P('water', ['#d9b23f', '#f1d778'], { size: 2 }), red = P('flat', ['#e2564a']), yellow = P('flat', ['#ffce3d']), navy = P('flat', ['#2d4f86']), pink = P('flat', ['#f6a5a0']),
+      water = P('water', ['#46aebf', '#a9e6e6', '#eafafa'], { size: 2.6 }), herb = P('water', ['#dcae38', '#f6dd86', '#fff6d6'], { size: 2.6, seed: 5 }), red = P('flat', ['#e2564a']), yellow = P('flat', ['#ffce3d']), navy = P('flat', ['#2d4f86']), pink = P('flat', ['#f6a5a0']),
       check = P('tiles', ['#ffffff', '#e2564a', '#fff3dc'], { size: 1, checker: true }), locker = { body: P('planks', ['#b57a4c', '#ab7146'], { size: 1.6, n: 3 }), core: P('flat', ['#7a4a33']), doors: ['#f2c879', '#e98a5f', '#7fbfae', '#f7e3b5'].map(c => P('flat', [c])), knob: P('flat', ['#7a4a33']), size: .56 }, mirror = P('flat', ['#bfe3ea']), stripe = P('stripes', ['#2d4f86', '#fff3dc'], { n: 8, size: 1.2 }),
       mural = P('mural', ['#ffb37a', '#fff0c2', '#e9785a', '#b85267', '#5d4a7c', '#fff6e6'], { fit: true }), noren = P('noren', ['#2d4f86', '#fff3dc'], { fit: true }), mat = P('stripes', ['#8fae5d', '#a5c06e'], { n: 10, size: 1 });
     b.room(tile, wall, 4.2, P('tiles', ['#b9857a', '#d9a08f', '#cf9484'], { size: .8 }), [[-13, -9.9], [-13, 9.9], [-4.6, -10], [-4.6, 10], [.2, -10], [.2, 10], [8.2, -10], [8.2, 10]]);
@@ -19,12 +19,12 @@ export default {
     b.box(4, 0, -6.6, .4, 3, 6.8, white); b.box(4, 0, 6.6, .4, 3, 6.8, white); b.box(4, 2.5, 0, .3, .5, 6.4, dark);
     for (const z of [-2.1, 0, 2.1]) b.box(4, 1.75, z, .06, .8, 1.9, noren); for (const s of [-1, 1]) { b.box(4, 0, s * 3.2, .46, 2.5, .16, dark); b.box(4, 3, s * 6.6, .5, .1, 6.8, dark); }
     // 壁画と大きな湯船
-    b.box(-12.93, 1.2, 0, .14, 2.8, 5.6, cream); b.box(-12.855, 1.26, 0, .02, 2.68, 5.48, mural, V); b.frame(-12.86, 1.14, 0, 5.76, 2.92, .1, .1, 'e', dark);
+    b.box(-12.93, 1.2, 0, .14, 2.8, 5.6, cream); b.box(-12.855, 1.22, 0, .02, 2.76, 5.6, mural, V); b.frame(-12.86, 1.14, 0, 5.76, 2.92, .1, .1, 'e', dark);
     for (const [z, w, m] of [[-5.4, 5.6, water], [5.4, 5.6, herb]]) {
       for (const s of [-1, 1]) b.box(-10.55, 0, z + s * w / 2, 4.9, .7, .4, white); b.box(-7.9, 0, z, .4, .7, w + .4, white);
       b.box(-10.5, 0, z, 5, .34, w - .4, m, { shadow: false });
       for (const s of [-1, 1]) b.box(-10.565, .7, z + s * w / 2, 4.87, .05, .46, wood); b.box(-7.9, .7, z, .46, .05, w + .46, wood); // 湯船のふちの木
-      b.box(-12.8, .75, z, .4, .5, .5, white); b.box(-12.5, 1, z, .5, .1, .22, dark); b.box(-12.3, .34, z, .04, .67, .16, m, V); b.box(-12.8, 1.25, z, .48, .06, .58, wood); // 湯の出る口
+      b.box(-12.8, .75, z, .4, .5, .5, white); b.box(-12.5, 1, z, .5, .1, .22, dark); b.cyl(-12.27, .33, z, .075, .72, m, V); b.box(-12.8, 1.25, z, .48, .06, .58, wood); // 湯の出る口
     }
     b.box(-11.6, 0, 0, 2, .55, 3, check); b.box(-11.57, .55, 0, 2.12, .05, 3.12, wood); b.cyl(-11.8, .6, 0, .62, .09, white, { top: .56 }); b.cyl(-11.8, .69, 0, .3, .7, red, { top: .24 }); for (const y of [.76, 1.24]) b.cyl(-11.8, y, 0, .31, .06, cream, V); b.cyl(-11.8, 1.39, 0, .26, .26, white, { top: .66 }); b.cyl(-11.8, 1.645, 0, .58, .02, water, V); b.cyl(-11.8, 1.65, 0, .12, .24, red, { top: .09 }); b.ball(-11.8, 1.86, 0, .16, yellow); // 湯の噴水
     // 柱

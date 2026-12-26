@@ -1,5 +1,6 @@
 // 画面、操作、描画。ゲームの進行は host.js の審判から届くメッセージに従う
 import * as THREE from '../vendor/three.module.min.js';
+import { clock } from './water.js';
 import { World } from './world.js';
 import { Body, N, BELLY, WIDE, STEP, SEEK, high, TW, tilt, reach, SHAPES, TYPES, POSES, icon, facing, rattling } from './body.js';
 import { MAPS, mapById } from './maps/index.js';
@@ -26,7 +27,7 @@ let world = null, bodies = new Map();
 const self = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, sh: 0, lk: 0, vy: 0 }, view = { yaw: 0, pitch: .3, dist: 1.5 };
 function loadWorld(id, luck) { if (world) { scene.remove(world.group); world.dispose(); } world = new World(mapById(id), luck); world.side(0, 0, 0, 1, 0); scene.add(world.group); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; // マップの影は動かないので1度だけ焼く。人の影は shadow.js
   setSong(world.def.song); scene.background = world.sky; scene.fog = new THREE.Fog(world.sky, ...world.def.fog); }
-function clearBodies() { for (const b of bodies.values()) b.dispose(); bodies.clear(); }
+function clearBodies() { for (const b of [...bodies.values(), ...demo]) b.dispose(); bodies.clear(); demo = []; } // demo = タイトルの飾りの人。残しておくと、対戦のマップにも立ってしまう
 function bodyOf(id) { let b = bodies.get(id); if (!b) { b = new Body(); b.cur = { x: 0, y: 0, z: 0, yaw: 0, sh: 0, lk: 0 }; b.to = { ...b.cur }; bodies.set(id, b); scene.add(b.root); } return b; }
 
 // 水しぶき
@@ -107,7 +108,7 @@ function points(b) {
 }
 function setPhase(m) {
   const was = G.phase; G.phase = B.dataset.phase = m.phase; G.end = Date.now() + m.left; if (was === m.phase) return; $('here').hidden = true;
-  if (m.phase === 'prep') { fude.restart(); if (world.def.secret && G.role === 'seek') feed(`大当たり! ひみつのマップ「${world.def.name}」`); if (G.role !== 'seek') banner(world.def.secret ? '大当たり! ひみつのマップ' : G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast(`${world.def.name}。場所を決めて「ぬる」で体に色をつけよう`, 4500); }
+  if (m.phase === 'prep') { fude.restart(); if (G.role !== 'seek') banner(G.role === 'hide' ? 'かくれよう!' : '観戦中'); sfx('go'); if (G.role === 'hide') toast(`${world.def.name}。場所を決めて「ぬる」で体に色をつけよう`, 4500); }
   if (m.phase === 'hunt') { if (G.role === 'seek') { paintMode(false); view.yaw = self.yaw; takeSkin(); } banner('さがせ!'); sfx('go'); view.pitch = G.role === 'seek' ? 0 : view.pitch; }
   if (m.phase === 'result') { document.exitPointerLock?.(); paintMode(false); showResult(m.res); }
   if (m.phase === 'lobby') { clearBodies(); screen('lobby'); drawLobby(); }
@@ -275,7 +276,7 @@ function orbit(t, h) {
 }
 let prev = performance.now(), sent = 0, frame = 0, slow = 0, tickS = -1;
 function loop(now) {
-  requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; if (!world || B.dataset.screen === 'lobby') return; // ロビーの背景は写真。3Dの世界は、始めるときに1度だけ作る
+  requestAnimationFrame(loop); const raw = (now - prev) / 1000, dt = Math.min(.05, raw); prev = now; frame++; clock.value = now / 1000 % 3600; if (!world || B.dataset.screen === 'lobby') return; // ロビーの背景は写真。3Dの世界は、始めるときに1度だけ作る
   if (raw < .5 && B.dataset.screen === 'play') { slow = slow * .98 + raw * .02; if (slow > .034 && frame % 120 === 0 && ratio > .9) { ratio = Math.max(.85, ratio - .35); resize(); slow = .02; } }
   if (G && (B.dataset.screen === 'play')) play(dt, now); else idle(now); stepDrops(dt);
   if (B.dataset.screen === 'play' && waiting() && !painting) { fude.play(raw); if (frame % 60) return; } shadow.draw(gl, scene, world.sun.position, cam.position, [...bodies.values(), ...demo]); gl.render(scene, cam); // 待ち時間は、うしろに隠れている3Dをほとんど描かない

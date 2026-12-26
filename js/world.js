@@ -51,6 +51,7 @@ export class World {
     const put = (geo, look, pat, x, y, z, o = {}) => {
       if (o.tint !== undefined) for (const g of [geo, look]) { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, o.tint, .5); } // 色見本の1色だけを使う
       const m = new THREE.Mesh(geo, pat.three); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+      if (pat.kind === 'water' && look.type !== 'PlaneGeometry' && !look.userData.bank) { const u = look.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, 9, 0); } // 岸のない水
       m.updateMatrix(); m.visible = false; if (o.pick !== false) { this.group.add(m); this.pick.push(m); } if (o.look !== false) this.looks.push({ look, m, pat, cast: o.shadow !== false, edge: this.def.outline && !o.faces && pat.kind !== 'water' ? geo : null }); return m;
     };
     const solid = (x, y, z, w, h, d) => this.colliders.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
@@ -63,11 +64,12 @@ export class World {
         const g = new THREE.BoxGeometry(w, h, d);
         const whole = (v, axis) => pat.fitted(v, axis) / pat.size; if (pat.kind === 'water') this.pools.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h - .012 });
         if (!pat.fit) { const uv = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < 24; i++) { const [a, c] = dim[i >> 2]; uv.setXY(i, uv.getX(i) * whole(a, 0), uv.getY(i) * (pat.row ? 1 : whole(c, 1))); } }
+        if (pat.kind === 'water') { const uv = g.attributes.uv, P = g.attributes.position; for (let i = 8; i < 12; i++) uv.setXY(i, (P.getX(i) + x) / pat.size, -(P.getZ(i) + z) / pat.size); } // 見た目と同じ所の色を読む
         if (o.solid !== false) {
           if (!o.rx) solid(x, y, z, w, h, d);
           else { const n = 12, s = Math.sin(o.rx), c = Math.cos(o.rx); for (let i = 0; i < n; i++) { const k = ((i + .5) / n - .5) * d; solid(x, y + h / 2 - k * s - h / 2, z + k * c, w, h, d / n * c + .01); } } // 傾いた板は細い段に分ける
         }
-        return put(g, pat.kind === 'water' ? waves(w, h, d, pat) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
+        return put(g, pat.kind === 'water' ? waves(w, h, d, x, z, o.open) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
       },
       cyl: (x, y, z, r, h, pat, o = {}) => {
         const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || (r > .6 && !o.rz ? 40 : 20)), uv = g.attributes.uv;
@@ -313,10 +315,11 @@ export class World {
       if (!best || D > best.D + .02) best = { o, d, D }; if (D >= Math.min(.38, dist * .9)) return k ? { o, d, D } : best;
     } return best;
   }
-  /** 両側か頭の上がふさがった、狭い隙間にいるか。half は体の大きさの半分 */
+  /** 狭い隙間にいるか。両側の壁が体のすぐ横から頭の上まで続く所と、まわりも頭の上もふさがった穴だけを数える。上が開いた箱の中や、低い岩の間は数えない */
   tight(p, half) {
-    const o = { x: p.x, y: p.y + half[1], z: p.z }, L = (x, y, z) => this.cast(o, { x, y, z }, .56, false, true);
-    return L(1, 0, 0) + L(-1, 0, 0) < .56 || L(0, 0, 1) + L(0, 0, -1) < .56 || L(0, 1, 0) < half[1] + .2; // きのこのかさの下は、まわりが開けているので数えない
+    const y = p.y + half[1], L = (h, x, v, z) => this.cast({ x: p.x, y: h, z: p.z }, { x, y: v, z }, .56, false, true), up = L(y, 0, 1, 0), top = y + Math.min(.5, up - .02), pair = (h, x, z) => L(h, x, 0, z) + L(h, -x, 0, -z);
+    if ([[1, 0], [0, 1]].some(([x, z]) => pair(y, x, z) < .36 && pair(top, x, z) < .5)) return true;
+    return up < half[1] + .05 && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, z]) => L(y, x, 0, z) < .4).length > 2;
   }
   /** 見た目の面に光線を当て、その場所の塗り色を読む */
   color(o, d, far = 60) {

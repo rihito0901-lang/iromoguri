@@ -18,16 +18,18 @@ let seed = 1;
 /** only: 凹凸と面を作る面の名前(省くと全部) */
 export function reliefBox(w, h, d, pat, only) {
   const M = new Mesher(), H = [w / 2, h / 2, d / 2], R = rng(++seed * 97), rel = pat.fit ? null : pat.relief, deep = rel ? Math.min(rel.deep, Math.min(w, h, d) * .2) : 0, bev = Math.min(.018, Math.min(w, h, d) * .16);
+  const cs = rel?.cells || [], hem = !only && Math.min(w, h, d) > .06 ? [Math.min(...cs.map(q => Math.min(q[0], 1 - q[0] - q[2]))) > .002, Math.min(...cs.map(q => Math.min(q[1], 1 - q[1] - q[3]))) > .002] : [false, false]; // 模様の出っぱりが、面の端まで届かない向き
   for (const [name, c, U, V, N] of FACES) {
     if (only && !only.includes(name) || pat.row && N[1]) continue; // 本の列の上と下は棚板にかくれるので作らない(作ると、本の上に切れはしが見える)
     const o = c.map((s, i) => s * H[i]), W = 2 * Math.abs(U[0] * H[0] + U[1] * H[1] + U[2] * H[2]), T = 2 * Math.abs(V[0] * H[0] + V[1] * H[1] + V[2] * H[2]), sx = pat.fit ? W : pat.size * W / pat.fitted(W, 0), sy = pat.fit || pat.row ? T : pat.size * T / pat.fitted(T, 1);
     const P = (a, b, z) => [0, 1, 2].map(i => o[i] + U[i] * a + V[i] * b - N[i] * z), t = (a, b) => [a / sx, b / sy], q = rel && name !== 'ny' && W > .06 && T > .06;
+    if (rel && name === 'ny' && !only && hem[1]) { M.poly([P(deep, deep, 0), P(W - deep, deep, 0), P(W - deep, T - deep, 0), P(deep, T - deep, 0)], [t(deep, deep), t(W - deep, deep), t(W - deep, T - deep), t(deep, T - deep)]); continue; }
     if (!q) { // 角を丸めた平らな面
       const e = only ? 0 : bev; M.poly([P(e, e, 0), P(W - e, e, 0), P(W - e, T - e, 0), P(e, T - e, 0)], [t(e, e), t(W - e, e), t(W - e, T - e), t(e, T - e)]);
       if (e) for (const [a, b, A, B] of [[e, e, W - e, e], [W - e, e, W - e, T - e], [W - e, T - e, e, T - e], [e, T - e, e, e]]) { const s = e * .5, m = (x, y) => [x === e ? s * .6 : W - s * .6, y === e ? s * .6 : T - s * .6], [i, j] = m(a, b), [k, l] = m(A, B); M.poly([P(i, j, s * .6), P(k, l, s * .6), P(A, B, 0), P(a, b, 0)], [t(i, j), t(k, l), t(A, B), t(a, b)]); }
       continue;
     }
-    M.poly([P(0, 0, deep), P(W, 0, deep), P(W, T, deep), P(0, T, deep)], [t(0, 0), t(W, 0), t(W, T), t(0, T)]);
+    { const i = hem[0] ? deep : 0, j = hem[1] ? deep : 0, k = hem[1] && N[1] ? deep : 0; M.poly([P(i, k, deep), P(W - i, k, deep), P(W - i, T - j, deep), P(i, T - j, deep)], [t(i, k), t(W - i, k), t(W - i, T - j), t(i, T - j)]); } // 地の面は、となりの面の地とぴったり角で合わせる(のばすと、角から板のように飛び出して見える)
     for (let y = 0; y < T - 1e-6; y += sy) for (let x = 0; x < W - 1e-6; x += sx) for (const [cx, cy, cw, ch, low = 0] of rel.cells) {
       const a = Math.max(0, x + cx * sx), b = Math.max(0, y + (1 - cy - ch) * sy), A = Math.min(W, x + (cx + cw) * sx), B = Math.min(T, y + (1 - cy) * sy); if (A - a < .02 || B - b < .02) continue;
       const k = Math.min(rel.edge, (A - a) * .3, (B - b) * .3), top = low * deep, z = () => top + R() * rel.rough * deep, cut = rel.round ? Math.min(A - a, B - b) * .22 : 0;
@@ -65,7 +67,7 @@ export function drips(at, L, y, drop, thick, pat, seed = 1) {
   for (let i = 0; i <= n; i++) { const u = i / n * L, base = drop * .2 + drop * .04 * Math.sin(u * 9), len = Math.max(base, ...F.filter(f => Math.abs(f[0] - u) < f[1]).map(f => base + (f[2]) * Math.pow(1 - ((u - f[0]) / f[1]) ** 2, .42))), [x, z, a, b] = at(u); for (const t of T) { const o = t === 0 ? 0 : t === 1 ? -.004 : thick * (.55 + .45 * Math.sin(t * 2.9)) * (t > .9 ? .8 : 1); p.push(x + a * o, y - len * t + (t === 0 ? thick * .25 : 0), z + b * o); uv.push(u / pat.size, (y - len * t) / pat.size); } }
   const m = T.length; for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + m; ix.push(a, a + 1, b + 1, a, b + 1, b); } return finish(p, uv, ix);
 }
-/** 水面: ゆるい波 */
-export function waves(w, h, d, pat) {
-  const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / .22), Math.ceil(d / .22)).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, h / 2 - .012 + .012 * Math.sin(x * 4.1 + Math.sin(z * 2.3) * 1.4) * Math.cos(z * 3.3)); uv.setXY(i, uv.getX(i) * w / pat.size, uv.getY(i) * d / pat.size); } g.computeVertexNormals(); return g.toNonIndexed();
+/** 水面: ゆるい波。波は場所で決まるので、となりの面とつながる。uv.x には岸までの近さを入れる(open = 岸のない側) */
+export function waves(w, h, d, X, Z, open = '') {
+  const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / .22), Math.ceil(d / .22)).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, h / 2 - .012 + .012 * Math.sin((x + X) * 4.1 + Math.sin((z + Z) * 2.3) * 1.4) * Math.cos((z + Z) * 3.3)); uv.setXY(i, Math.min(...[['e', w / 2 - x], ['w', w / 2 + x], ['s', d / 2 - z], ['n', d / 2 + z]].filter(q => !open.includes(q[0])).map(q => q[1])), 0); } const q = g.toNonIndexed(); q.userData.bank = true; return q;
 }

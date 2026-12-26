@@ -6,13 +6,12 @@ export function props(b) {
   return {
     face,
     /** 飲み物の自動販売機。c = {body, dark, glass, trim, items:[びんの色...]} */
-    vending(x, y, z, w, h, d, dir, c) {
-      const F = face(x, y, z, dir), v = d / 2; F.put(0, 0, 0, w, h, d, c.body, { pick: false, look: false });
-      F.put(0, .06, -.04, w, h - .06, d - .08, c.body); F.put(0, 0, -.03, w - .06, .06, d - .1, c.dark);
-      for (const s of [-1, 1]) F.put(s * (w / 2 - .035), .06, v - .04, .07, h - .06, .08, c.body); F.put(0, h - .2, v - .04, w - .14, .2, .08, c.body); F.put(0, .06, v - .04, w - .14, h * .4 - .06, .08, c.body);
-      F.put(0, h - .16, v + .002, w - .2, .1, .012, c.trim); F.put(0, h * .4, v - .078, w - .14, h * .6 - .2, .006, c.glass);
-      const rows = 3, H = (h * .6 - .2) / rows, n = Math.floor((w - .2) / .12); for (let r = 0; r < rows; r++) { F.put(0, h * .4 + r * H, v - .045, w - .14, .025, .07, c.trim); for (let i = 0; i < n; i++) { const [X, Z] = F.at((i - (n - 1) / 2) * .12, v - .042); b.cyl(X, y + h * .4 + r * H + .025, Z, .03, H * .5, c.items[(i + r) % c.items.length], { top: .028, seg: 8, ...tiny }); b.cyl(X, y + h * .4 + r * H + .025 + H * .5, Z, .024, H * .16, c.trim, { top: .012, seg: 8, ...tiny }); } }
-      F.put(-w * .08, .14, v - .002, w * .5, .16, .012, c.dark); F.put(w * .3, h * .24, v + .002, .1, .16, .014, c.trim); F.put(w * .3, h * .24 + .1, v + .006, .012, .04, .014, c.dark);
+    vending(x, y, z, w, h, d, dir, c) { // 棚は人が立てる高さと奥行き。びんは人と同じくらいの大きさで、1段に1つずつ空きがある
+      const F = face(x, y, z, dir), v = d / 2, R = .26, rows = 2, H = .47, B = h - .2 - rows * H, m = v - R / 2; F.put(0, 0, -.03, w - .06, .06, d - .1, c.dark); F.put(0, .06, -R / 2, w, h - .06, d - R, c.body);
+      for (const s of [-1, 1]) F.put(s * (w / 2 - .035), .06, m, .07, h - .06, R, c.body); F.put(0, h - .2, m, w - .14, .2, R, c.body); F.put(0, .06, m, w - .14, B - .06, R, c.body);
+      F.put(0, h - .16, v + .002, w - .2, .1, .012, c.trim); F.put(0, B, v - R + .003, w - .14, rows * H, .006, c.glass);
+      const n = 4, q = (w - .16) / n; for (let r = 0; r < rows; r++) { const Y = B + r * H; F.put(0, Y, m + .005, w - .14, .03, R, c.trim); for (let i = 0; i < n; i++) { if (i === (r ? 1 : 2)) continue; const [X, Z] = F.at((i - (n - 1) / 2) * q, m - .02), o = { seg: 14, open: true }, k = c.items[(i + r) % c.items.length]; b.cyl(X, y + Y + .03, Z, .062, .22, k, o); b.cyl(X, y + Y + .25, Z, .062, .06, k, { ...o, top: .03, plain: true }); b.cyl(X, y + Y + .31, Z, .034, .045, c.trim, { ...o, plain: true }); b.cyl(X, y + Y + .09, Z, .0635, .09, c.trim, { ...vis, seg: 14, plain: true }); } }
+      F.put(-w * .08, .14, v - .002, w * .5, .16, .012, c.dark); F.put(w * .3, B - .22, v + .002, .1, .16, .014, c.trim); F.put(w * .3, B - .12, v + .006, .012, .04, .014, c.dark);
     },
     /** 丸いす。下にもぐれる */
     stool(x, y, z, r, h, seat, leg) { b.cyl(x, y + h - .06, z, r, .06, seat, { top: r * .96 }); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(x + i * r * .58, y, z + k * r * .58, .035, h - .06, .035, leg); for (const s of [-1, 1]) { b.box(x, y + h * .35, z + s * r * .58, r * 1.16, .025, .025, leg, tiny); b.box(x + s * r * .58, y + h * .42, z, .025, .025, r * 1.16, leg, tiny); } },

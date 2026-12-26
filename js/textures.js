@@ -1,5 +1,6 @@
 // 模様づくり。色はすべて canvas に描くので、スポイトやCPUが「塗るべき色」を正確に読める。
 import * as THREE from '../vendor/three.module.min.js';
+import { wet, paintWater } from './water.js';
 import { receive } from './shadow.js';
 
 export function rng(seed) {
@@ -103,10 +104,7 @@ const PAINT = {
     const n = o.n || 4, q = S / n; g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { g.beginPath(); g.arc((x + .5) * q, (y + .5) * q, q * .27, 0, 7); g.fill(); }
   },
-  water(g, S, c) {
-    g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.strokeStyle = c[1]; g.lineWidth = S / 40;
-    for (let i = 0; i < 4; i++) { g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(x, (i + .5) * S / 4 + Math.sin(x / S * Math.PI * 4 + i * 2) * S / 22); g.stroke(); }
-  },
+  water(g, S, c, o) { paintWater(g, S, c, o, rng(o.seed || 31)); },
   crate(g, S, c) {
     g.fillStyle = c[0]; g.fillRect(0, 0, S, S); g.fillStyle = c[1];
     for (let i = 0; i < 4; i++) g.fillRect(0, i * S / 4 + S * .03, S, S * .19);
@@ -268,8 +266,9 @@ export function pattern(kind, colors, o = {}) {
     kind, dark: !!o.dark, relief: RELIEF[kind]?.(o) || null, size: o.size || 1, fit: !!o.fit, row: kind === 'books' || kind === 'cake', // row = 上下は面の高さにちょうど1段(本の列が途中で切れない)
      step: stepOf(kind, o, colors),
     // タイル、石、れんが、しまなどが面の端で途中から切れないよう、くり返しをちょうどの数に合わせる。axis: 0 = 横、1 = 縦
-    fitted(v, axis = 0) { const u = this.step[axis]; return u ? Math.max(1, Math.round(v / u)) * u : v; }, three: receive(new (o.gloss ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial)({ map, ...(o.gloss ? { shininess: o.shine || 45, specular: new THREE.Color(o.gloss, o.gloss, o.gloss) } : {}), emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 })),
+    fitted(v, axis = 0) { const u = this.step[axis]; return u ? Math.max(1, Math.round(v / u)) * u : v; }, three: receive(new ((o.gloss ||= kind === 'water' ? .55 : 0) ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial)({ map, ...(o.gloss ? { shininess: o.shine || (kind === 'water' ? 90 : 45), specular: new THREE.Color(o.gloss, o.gloss, o.gloss) } : {}), emissive: o.glow ? new THREE.Color(colors[0]) : 0x000000, emissiveIntensity: o.glow || 0 })),
     sample(u, v) { u -= Math.floor(u); v -= Math.floor(v); const i = (Math.min(S - 1, Math.floor((1 - v) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4; return [px[i], px[i + 1], px[i + 2]]; },
   };
+  if (kind === 'water') wet(m.three, new THREE.Color(colors[2] || colors[1]), m.size, o.thick);
   m.three.userData.pattern = m; cache.set(key, m); return m;
 }

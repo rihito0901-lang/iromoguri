@@ -4,6 +4,7 @@ import { rng } from './textures.js';
 import { props } from './props.js';
 import { clutter } from './clutter.js';
 import { TALL, STEP, N, flat } from './body.js';
+import { shore } from './water.js';
 import { reliefBox, reliefCyl, waves, lathe, drips } from './relief.js';
 
 const CELL = .5, STEEP = .6, SMALL = .2; // SMALL = これより細い当たりは、小さな人のもの。STEEP = 立てる斜面の限界(面の向きの縦の成分。約53度)
@@ -69,7 +70,8 @@ export class World {
           if (!o.rx) solid(x, y, z, w, h, d);
           else { const n = 12, s = Math.sin(o.rx), c = Math.cos(o.rx); for (let i = 0; i < n; i++) { const k = ((i + .5) / n - .5) * d; solid(x, y + h / 2 - k * s - h / 2, z + k * c, w, h, d / n * c + .01); } } // 傾いた板は細い段に分ける
         }
-        return put(g, pat.kind === 'water' ? waves(w, h, d, x, z, o.open) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
+        const M = put(g, pat.kind === 'water' ? waves(w, h, d, x, z, o.open) : reliefBox(w, h, d, pat, o.faces), pat, x, y + h / 2, z, o);
+        if (pat.foam) M.userData.pool = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, open: o.open || '', light: pat.foam }; return M;
       },
       cyl: (x, y, z, r, h, pat, o = {}) => {
         const g = new THREE.CylinderGeometry(o.top ?? r, r, h, o.seg || (r > .6 && !o.rz ? 40 : 20)), uv = g.attributes.uv;
@@ -327,6 +329,7 @@ export class World {
     if (!h) return { rgb: [this.sky].map(c => { const k = c.clone().convertLinearToSRGB(); return [k.r * 255, k.g * 255, k.b * 255].map(Math.round); })[0], dist: far };
     let rgb = h.object.material.userData.pattern.sample(h.uv?.x || 0, h.uv?.y || 0);
     if (h.instanceId != null && h.object.instanceColor) { const c = new THREE.Color(); h.object.getColorAt(h.instanceId, c); c.convertLinearToSRGB(); rgb = [c.r, c.g, c.b].map(v => Math.round(v * 255)); }
+    if (h.object.userData.pool && h.face.normal.y > .5) rgb = shore(rgb, h.object.userData.pool, h.point.x, h.point.z);
     return { rgb, dist: h.distance, point: h.point, normal: h.face?.normal };
   }
   /** 水平4方向でいちばん近い壁。{nx,nz,dist} は壁から離れる向き */
